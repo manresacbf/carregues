@@ -770,6 +770,7 @@ function registres_(desDe) {
         minuts: num_(f.minuts),
         carrega: num_(f.carrega) || 0,
         comentari: text_(f.comentari),
+        motiu: text_(f.motiu),
         timestamp: text_(f.timestamp)
       };
     });
@@ -1089,7 +1090,10 @@ function baixesDe_(meus, desDe, finsA) {
     if (x) {
       if (x.alta || x.entreno) oberta = null;
       if (x.baixa) {
-        oberta = { des: d, motiu: text_(x.baixa.motiu).toLowerCase(),
+        /* Si el motiu ve buit es compta com a 'altres'. El motiu es el que
+           marca el dia, i amb un motiu buit tota la baixa desapareixia en
+           silenci: ni sortia a la llista ni es marcava el dia. */
+        oberta = { des: d, motiu: text_(x.baixa.motiu).toLowerCase() || 'altres',
                    zona: text_(x.baixa.zona_molestia), dolor: num_(x.baixa.dolor) };
       }
       if (oberta && !x.entreno) dies[d] = oberta.motiu;
