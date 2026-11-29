@@ -38,19 +38,14 @@
     { id: 'tir', nom: 'Tir',                       pes: 3, min: 12, fase: 'tec', usual: true },
     { id: 'tec', nom: 'Tècnica individual',        pes: 3, min: 12, fase: 'tec', usual: true },
     { id: '1x1', nom: '1x1 mig camp',              pes: 7, min: 12, fase: 'com', usual: true },
-    { id: '2x2', nom: '2x2 amb oposició',          pes: 7, min: 14, fase: 'com', usual: true },
+    { id: '2x2', nom: '2x2',                       pes: 7, min: 14, fase: 'com', usual: true },
     { id: '3x3', nom: '3x3 mig camp',              pes: 8, min: 15, fase: 'com', usual: true },
     { id: 'tra', nom: 'Transició atac-contraatac', pes: 8, min: 13, fase: 'tac', usual: true },
-    { id: '5x5', nom: '5x5 amb consigna',          pes: 8, min: 18, fase: 'com', usual: true },
+    { id: '5x5', nom: '5x5',                       pes: 8, min: 18, fase: 'com', usual: true },
     { id: 'mob', nom: 'Mobilitat amb pilota',      pes: 2, min: 8,  fase: 'esc' },
-    { id: 'ron', nom: 'Rondo de manteniment',      pes: 4, min: 8,  fase: 'tec' },
     { id: '1x0', nom: '1x0',                       pes: 4, min: 10, fase: 'tec' },
     { id: '2x0', nom: '2x0',                       pes: 5, min: 12, fase: 'tac' },
     { id: '3x0', nom: '3x0',                       pes: 5, min: 12, fase: 'tac' },
-    { id: 'agi', nom: 'Circuit d’agilitat',   pes: 6, min: 10, fase: 'fis' },
-    { id: 'for', nom: 'Força i salts',             pes: 9, min: 15, fase: 'fis' },
-    { id: 'blo', nom: 'Bloqueig directe, sense oposició', pes: 4, min: 10, fase: 'tac' },
-    { id: 'aju', nom: 'Ajudes defensives 2x2',     pes: 6, min: 12, fase: 'tac' },
     { id: 'pos', nom: 'Atac posicional sense defensa',    pes: 5, min: 12, fase: 'tac' },
     { id: 'par', nom: 'Partidet d’entrenament', pes: 9, min: 20, fase: 'com' },
     { id: 'rec', nom: 'Recuperació activa',        pes: 1, min: 8,  fase: 'rec' },
@@ -72,9 +67,9 @@
   /* Les tres setmanes d'abans, ja confirmades: serveixen per al resum i per
      tenir amb què comparar la que s'està plantejant. */
   const HISTORIC = [
-    { et: '9 – 15 nov',  car: 1096, fases: { com: 72, tac: 38, tec: 44, fis: 24, esc: 22, rec: 14 } },
-    { et: '16 – 22 nov', car: 1184, fases: { com: 81, tac: 41, tec: 40, fis: 30, esc: 22, rec: 14 } },
-    { et: '23 – 29 nov', car: 870,  fases: { com: 54, tac: 26, tec: 28, fis: 20, esc: 14, rec: 8 } }
+    { et: '9 – 15 nov',  car: 1096, fases: { com: 72, tac: 38, tec: 44, esc: 22, rec: 14 } },
+    { et: '16 – 22 nov', car: 1184, fases: { com: 81, tac: 41, tec: 40, esc: 22, rec: 14 } },
+    { et: '23 – 29 nov', car: 870,  fases: { com: 54, tac: 26, tec: 28, esc: 14, rec: 8 } }
   ];
 
   const ULTIM = [
@@ -93,7 +88,7 @@
       { id: 'tra', min: 13 }, { id: '5x5', min: 18 }, { id: 'cal', min: 7 }] },
     { dia: 'dj', num: 3, llarg: 'Dijous 3 de desembre', estat: 'cap', tasques: [] },
     { dia: 'dv', num: 4, llarg: 'Divendres 4 de desembre', estat: 'previst', tasques: [
-      { id: 'esc', min: 10 }, { id: 'for', min: 15 }, { id: '2x2', min: 14 },
+      { id: 'esc', min: 10 }, { id: '3x3', min: 15 }, { id: '2x2', min: 14 },
       { id: 'par', min: 24 }, { id: 'cal', min: 7 }] },
     { dia: 'ds', num: 5, llarg: 'Dissabte 5 de desembre', estat: 'partit', tasques: [] },
     { dia: 'dg', num: 6, llarg: 'Diumenge 6 de desembre', estat: 'cap', tasques: [] }
