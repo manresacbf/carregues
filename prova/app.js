@@ -34,24 +34,47 @@
      posar el club i després calibrar-los amb les dades.
      ───────────────────────────────────────────────────────────────── */
   const CATALEG = [
-    { id: 'esc', nom: 'Escalfament / activació',   pes: 2, min: 10, usual: true },
-    { id: 'tir', nom: 'Tir en moviment',           pes: 3, min: 12, usual: true },
-    { id: 'tec', nom: 'Tècnica individual',        pes: 3, min: 12, usual: true },
-    { id: '1x1', nom: '1x1 mig camp',              pes: 7, min: 12, usual: true },
-    { id: '2x2', nom: '2x2 amb oposició',          pes: 7, min: 14, usual: true },
-    { id: '3x3', nom: '3x3 mig camp',              pes: 8, min: 15, usual: true },
-    { id: 'tra', nom: 'Transició atac-contraatac', pes: 8, min: 13, usual: true },
-    { id: '5x5', nom: '5x5 amb consigna',          pes: 8, min: 18, usual: true },
-    { id: 'mob', nom: 'Mobilitat amb pilota',      pes: 2, min: 8 },
-    { id: 'ron', nom: 'Rondo de manteniment',      pes: 4, min: 8 },
-    { id: 'agi', nom: 'Circuit d’agilitat',   pes: 6, min: 10 },
-    { id: 'for', nom: 'Força i salts',             pes: 9, min: 15 },
-    { id: 'blo', nom: 'Bloqueig directe, sense oposició', pes: 4, min: 10 },
-    { id: 'aju', nom: 'Ajudes defensives 2x2',     pes: 6, min: 12 },
-    { id: 'pos', nom: 'Atac posicional sense defensa',    pes: 5, min: 12 },
-    { id: 'par', nom: 'Partidet d’entrenament', pes: 9, min: 20 },
-    { id: 'rec', nom: 'Recuperació activa',        pes: 1, min: 8 },
-    { id: 'cal', nom: 'Tornada a la calma',        pes: 1, min: 7 }
+    { id: 'esc', nom: 'Escalfament / activació',   pes: 2, min: 10, fase: 'esc', usual: true },
+    { id: 'tir', nom: 'Tir',                       pes: 3, min: 12, fase: 'tec', usual: true },
+    { id: 'tec', nom: 'Tècnica individual',        pes: 3, min: 12, fase: 'tec', usual: true },
+    { id: '1x1', nom: '1x1 mig camp',              pes: 7, min: 12, fase: 'com', usual: true },
+    { id: '2x2', nom: '2x2 amb oposició',          pes: 7, min: 14, fase: 'com', usual: true },
+    { id: '3x3', nom: '3x3 mig camp',              pes: 8, min: 15, fase: 'com', usual: true },
+    { id: 'tra', nom: 'Transició atac-contraatac', pes: 8, min: 13, fase: 'tac', usual: true },
+    { id: '5x5', nom: '5x5 amb consigna',          pes: 8, min: 18, fase: 'com', usual: true },
+    { id: 'mob', nom: 'Mobilitat amb pilota',      pes: 2, min: 8,  fase: 'esc' },
+    { id: 'ron', nom: 'Rondo de manteniment',      pes: 4, min: 8,  fase: 'tec' },
+    { id: '1x0', nom: '1x0',                       pes: 4, min: 10, fase: 'tec' },
+    { id: '2x0', nom: '2x0',                       pes: 5, min: 12, fase: 'tac' },
+    { id: '3x0', nom: '3x0',                       pes: 5, min: 12, fase: 'tac' },
+    { id: 'agi', nom: 'Circuit d’agilitat',   pes: 6, min: 10, fase: 'fis' },
+    { id: 'for', nom: 'Força i salts',             pes: 9, min: 15, fase: 'fis' },
+    { id: 'blo', nom: 'Bloqueig directe, sense oposició', pes: 4, min: 10, fase: 'tac' },
+    { id: 'aju', nom: 'Ajudes defensives 2x2',     pes: 6, min: 12, fase: 'tac' },
+    { id: 'pos', nom: 'Atac posicional sense defensa',    pes: 5, min: 12, fase: 'tac' },
+    { id: 'par', nom: 'Partidet d’entrenament', pes: 9, min: 20, fase: 'com' },
+    { id: 'rec', nom: 'Recuperació activa',        pes: 1, min: 8,  fase: 'rec' },
+    { id: 'cal', nom: 'Tornada a la calma',        pes: 1, min: 7,  fase: 'rec' }
+  ];
+
+  /* La fase de cada exercici. És el que permet dir on van els minuts, i és
+     una de les coses que s'ha de decidir ABANS de començar: si no es guarda
+     des del primer dia, després s'ha de tornar a classificar tot. */
+  const FASES = [
+    { id: 'com', nom: 'Competitiu',  color: 'var(--pink)' },
+    { id: 'tac', nom: 'Tàctic',      color: '#7a6cff' },
+    { id: 'tec', nom: 'Tècnic',      color: '#39a0d8' },
+    { id: 'fis', nom: 'Físic',       color: 'var(--avis)' },
+    { id: 'esc', nom: 'Escalfament', color: '#4d5a7a' },
+    { id: 'rec', nom: 'Recuperació', color: '#596074' }
+  ];
+
+  /* Les tres setmanes d'abans, ja confirmades: serveixen per al resum i per
+     tenir amb què comparar la que s'està plantejant. */
+  const HISTORIC = [
+    { et: '9 – 15 nov',  car: 1096, fases: { com: 72, tac: 38, tec: 44, fis: 24, esc: 22, rec: 14 } },
+    { et: '16 – 22 nov', car: 1184, fases: { com: 81, tac: 41, tec: 40, fis: 30, esc: 22, rec: 14 } },
+    { et: '23 – 29 nov', car: 870,  fases: { com: 54, tac: 26, tec: 28, fis: 20, esc: 14, rec: 8 } }
   ];
 
   const ULTIM = [
@@ -105,13 +128,184 @@
     $('#vista-qui').classList.add('amagat');
     $('#vista-app').classList.remove('amagat');
     $('#estat-sync-text').textContent = 'Prova';
-    aLaSetmana();
+    alPanell();
+  }
+
+  /* ═════════ el panell ═════════
+
+     És el que l'entrenador ja té avui. L'únic que hi és nou és el botó de
+     planificar, entre les accions, i el resum de les últimes setmanes a
+     sota de la graella. La resta està aquí perquè es vegi on encaixa. */
+
+  const ALERTES = [
+    { vermella: true, qui: 'Núria Ferrer', que: [
+      '<b>Dolor que limita</b> &middot; espatlla dreta &middot; 3 dies &middot; fins a 3/10'] },
+    { vermella: true, qui: 'Lea Pujol', que: [
+      '<b>Dolor que limita</b> &middot; bessó dret &middot; 2 dies &middot; fins a 7/10',
+      '<b>Fatiga sostinguda</b> &middot; cansament 4 i 5'] },
+    { vermella: false, qui: 'Martina Pons', que: [
+      '<b>Salt de càrrega</b> &middot; &times;1,6'] }
+  ];
+
+  const JUGADORES = [
+    { n: 'Núria Ferrer', d: '7',  c: [620, null, 540, null, 480, null, null], mol: [1, 0, 1, 0, 1, 0, 0] },
+    { n: 'Lea Pujol',    d: '9',  c: [700, null, 660, null, null, null, null], mol: [0, 0, 1, 0, 0, 0, 0] },
+    { n: 'Martina Pons', d: '4',  c: [780, null, 720, null, 690, null, null], mol: [0, 0, 0, 0, 0, 0, 0] },
+    { n: 'Alba Roca',    d: '11', c: [540, null, 500, null, 470, null, null], mol: [0, 0, 0, 0, 0, 0, 0] },
+    { n: 'Aina Torras',  d: '5',  baixa: true },
+    { n: 'Nina Clotet',  d: '8',  c: [430, null, 410, null, 400, null, null], mol: [0, 0, 0, 0, 0, 0, 0] }
+  ];
+
+  function alPanell() {
+    $('#titol').textContent = 'Panell';
+    $('#enrere').classList.add('amagat');
+    pintaPanell();
+    window.scrollTo(0, 0);
+  }
+
+  function pintaPanell() {
+    const dies = ['dl', 'dm', 'dc', 'dj', 'dv', 'ds', 'dg'];
+    const nums = [30, 1, 2, 3, 4, 5, 6];
+    const entreno = [0, 2, 4];
+    const max = 800;
+
+    const alertes = ALERTES.map((a) =>
+      '<div class="alerta' + (a.vermella ? ' vermella' : '') + '">' +
+        '<div class="qui">' + esc(a.qui) + '</div>' +
+        a.que.map((q) => '<div class="que">' + q + '</div>').join('') +
+      '</div>').join('');
+
+    const files = JUGADORES.map((j) =>
+      '<tr><td class="nom"><b>' + j.d + '</b> ' + esc(j.n) + '</td>' +
+      dies.map((d, i) => {
+        if (j.baixa) return '<td class="cel de-baixa">' + (i <= 4 ? '&#10010;' : '') + '</td>';
+        const v = j.c[i];
+        if (v === null || v === undefined) return '<td class="cel buida">&ndash;</td>';
+        const p = 0.14 + (v / max) * 0.66;
+        return '<td class="cel plena" style="background:rgba(255,45,120,' + p.toFixed(2) + ')">' +
+          (j.mol[i] ? '<span class="punt-mol"></span>' : '') + '</td>';
+      }).join('') + '</tr>').join('');
+
+    $('#contingut').innerHTML =
+      '<div style="display:flex; align-items:center; gap:8px; margin-bottom:10px">' +
+        '<button type="button" class="chip">&larr;</button>' +
+        '<span class="meta" style="flex:1; text-align:center">Setmana del 30/11</span>' +
+        '<button type="button" class="chip">&rarr;</button>' +
+      '</div>' +
+      '<p class="meta" style="text-align:center; margin:0 0 12px">Miki &middot; U17</p>' +
+
+      '<div class="card"><div class="eyebrow">Alertes actives</div>' +
+        '<div style="margin-top:10px">' + alertes + '</div></div>' +
+
+      '<div class="card"><div class="eyebrow">De baixa ara mateix</div>' +
+        '<div style="display:flex; justify-content:space-between; align-items:baseline;' +
+             ' gap:10px; margin-top:10px">' +
+          '<span style="font-weight:600">Aina Torras</span>' +
+          '<span class="meta" style="text-align:right">Lesió &middot; turmell dret<br>' +
+            'des del 23/11 &middot; fa 8 dies</span>' +
+        '</div></div>' +
+
+      '<div class="accions-staff">' +
+        '<button type="button" class="btn secundari">&#127936; Dia de partit</button>' +
+        '<button type="button" class="btn secundari">&#128170; Dia d&rsquo;entrenament</button>' +
+      '</div>' +
+      '<button type="button" class="btn" id="ves-planificar" style="margin-bottom:14px">' +
+        '&#128197; Planificar entrenaments</button>' +
+
+      '<div class="card"><div class="eyebrow">La setmana d&rsquo;un cop d&rsquo;ull</div>' +
+        '<div class="graella-embolcall" style="margin-top:10px">' +
+          '<table class="graella"><thead><tr><th></th>' +
+            dies.map((d, i) => '<th' + (entreno.indexOf(i) !== -1 ? ' class="dia-entreno"' : '') +
+              '>' + d + '<br>' + nums[i] + '</th>').join('') +
+          '</tr></thead><tbody>' + files + '</tbody></table>' +
+        '</div></div>' +
+
+      resumSetmanes() +
+
+      '<button type="button" class="btn secundari" id="surt">Sortir de la prova</button>';
+
+    $('#ves-planificar').addEventListener('click', aLaSetmana);
+    $('#surt').addEventListener('click', () => {
+      $('#vista-app').classList.add('amagat');
+      $('#vista-qui').classList.remove('amagat');
+      $('#codi').value = '';
+    });
+  }
+
+  /* ═════════ el resum de les últimes setmanes ═════════ */
+  function resumSetmanes() {
+    const totes = HISTORIC.concat([
+      { et: '30 nov – 6 des', car: carregaSetmana(), fases: fasesSetmana(), ara: true }
+    ]);
+    const maxCar = Math.max.apply(null, totes.map((w) => w.car));
+
+    const barres = totes.map((w) =>
+      '<div class="barra-fila" style="grid-template-columns:88px 1fr 52px">' +
+        '<span class="et"' + (w.ara ? ' style="color:var(--pink)"' : '') + '>' + w.et + '</span>' +
+        '<span class="pista"><span class="ple" style="width:' +
+          Math.max(3, Math.round(w.car / maxCar * 100)) + '%; background:' +
+          (w.ara ? 'var(--pink)' : 'var(--text-dim)') + '"></span></span>' +
+        '<span class="n">' + mil(w.car) + '</span>' +
+      '</div>').join('');
+
+    const suma = {};
+    let totalMin = 0;
+    totes.forEach((w) => FASES.forEach((f) => {
+      const v = w.fases[f.id] || 0;
+      if (!v) return;
+      suma[f.id] = (suma[f.id] || 0) + v;
+      totalMin += v;
+    }));
+    const amb = FASES.filter((f) => suma[f.id]);
+
+    const trams = amb.map((f) =>
+      '<span style="width:' + (suma[f.id] / totalMin * 100).toFixed(2) + '%; background:' +
+      f.color + '; display:block; height:100%"></span>').join('');
+
+    const llegenda = amb.map((f) =>
+      '<span style="display:inline-flex; align-items:center; gap:5px; margin:0 12px 5px 0;' +
+        ' font-size:12.5px; color:var(--text-dim)">' +
+        '<span style="width:9px; height:9px; border-radius:2px; background:' + f.color +
+        '; display:inline-block"></span>' + f.nom + ' ' +
+        Math.round(suma[f.id] / totalMin * 100) + ' %</span>').join('');
+
+    return '<div class="card"><div class="eyebrow">Les últimes setmanes</div>' +
+      '<div style="margin-top:12px">' + barres + '</div>' +
+      '<p class="meta" style="margin:2px 0 0">Càrrega de cada setmana. L&rsquo;última és ' +
+        'la que tens plantejada ara.</p>' +
+      '<p class="eyebrow" style="margin:18px 0 8px">On van els minuts</p>' +
+      '<span style="display:flex; height:14px; border-radius:999px; overflow:hidden">' +
+        trams + '</span>' +
+      '<p style="margin:9px 0 0">' + llegenda + '</p>' +
+      '<p class="nota-peu">Suma de les quatre setmanes. Surt sol de l&rsquo;etiqueta que porta ' +
+        'cada exercici, i per això s&rsquo;ha de guardar des del primer dia.</p>' +
+    '</div>';
+  }
+
+  function carregaSetmana() {
+    let c = 0;
+    SETMANA.forEach((d) => {
+      if (d.estat === 'previst' || d.estat === 'fet') c += totalsDe(d.tasques).car;
+    });
+    return c;
+  }
+
+  function fasesSetmana() {
+    const f = {};
+    SETMANA.forEach((d) => {
+      if (d.estat !== 'previst' && d.estat !== 'fet') return;
+      d.tasques.forEach((t) => {
+        const e = exercici(t.id);
+        f[e.fase] = (f[e.fase] || 0) + t.min;
+      });
+    });
+    return f;
   }
 
   /* ═════════ la setmana ═════════ */
   function aLaSetmana() {
-    $('#titol').textContent = 'La setmana';
-    $('#enrere').classList.add('amagat');
+    $('#titol').textContent = 'Planificar';
+    $('#enrere').classList.remove('amagat');
     pintaSetmana();
     window.scrollTo(0, 0);
   }
@@ -185,16 +379,10 @@
           '<b>' + mil(MITJANA_PREVIA) + '</b>.</p>' +
       '</div>' +
 
-      '<p class="meta" style="margin:14px 2px 0">Toca un dia per muntar-lo o canviar-lo.</p>' +
-      '<button type="button" class="btn secundari" id="surt" style="margin-top:18px">Sortir de la prova</button>';
+      '<p class="meta" style="margin:14px 2px 0">Toca un dia per muntar-lo o canviar-lo.</p>';
 
     $$('#contingut [data-dia]').forEach((b) =>
       b.addEventListener('click', () => obreDia(Number(b.getAttribute('data-dia')))));
-    $('#surt').addEventListener('click', () => {
-      $('#vista-app').classList.add('amagat');
-      $('#vista-qui').classList.remove('amagat');
-      $('#codi').value = '';
-    });
   }
 
   /* ═════════ un dia ═════════ */
@@ -384,6 +572,11 @@
 
   /* ═════════ arrencada ═════════ */
   $('#form-codi').addEventListener('submit', entra);
-  $('#enrere').addEventListener('click', aLaSetmana);
+  // La fletxa torna d'on has vingut: del dia a la setmana, i de la setmana
+  // al panell.
+  $('#enrere').addEventListener('click', () => {
+    if ($('#titol').textContent === 'Planificar') alPanell();
+    else aLaSetmana();
+  });
   $('#versio').textContent = 'prova';
 })();
