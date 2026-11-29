@@ -47,7 +47,6 @@
     { id: '2x0', nom: '2x0',                       pes: 5, min: 12, fase: 'tac' },
     { id: '3x0', nom: '3x0',                       pes: 5, min: 12, fase: 'tac' },
     { id: 'pos', nom: 'Atac posicional sense defensa',    pes: 5, min: 12, fase: 'tac' },
-    { id: 'par', nom: 'Partidet d’entrenament', pes: 9, min: 20, fase: 'com' },
     { id: 'rec', nom: 'Recuperació activa',        pes: 1, min: 8,  fase: 'rec' },
     { id: 'cal', nom: 'Tornada a la calma',        pes: 1, min: 7,  fase: 'rec' }
   ];
@@ -89,7 +88,7 @@
     { dia: 'dj', num: 3, llarg: 'Dijous 3 de desembre', estat: 'cap', tasques: [] },
     { dia: 'dv', num: 4, llarg: 'Divendres 4 de desembre', estat: 'previst', tasques: [
       { id: 'esc', min: 10 }, { id: '3x3', min: 15 }, { id: '2x2', min: 14 },
-      { id: 'par', min: 24 }, { id: 'cal', min: 7 }] },
+      { id: '5x5', min: 28 }, { id: 'cal', min: 7 }] },
     { dia: 'ds', num: 5, llarg: 'Dissabte 5 de desembre', estat: 'partit', tasques: [] },
     { dia: 'dg', num: 6, llarg: 'Diumenge 6 de desembre', estat: 'cap', tasques: [] }
   ];
