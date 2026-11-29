@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rendiment MCBF &middot; prova</title>
+<meta name="theme-color" content="#11141a">
+<link rel="apple-touch-icon" href="../icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<!-- "black-translucent" feia que el contingut comencés DARRERE la barra
+     d'estat de l'iPhone, confiant que env(safe-area-inset-top) digués quant
+     espai calia deixar. Quan aquest valor arriba a 0 (passa sovint), el
+     títol queda sota l'hora i la bateria. Amb "black" el sistema ja reserva
+     l'espai ell mateix i no hi ha res a endevinar. -->
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Rendiment">
+<style>
+  :root{
+    --bg:#11141a;
+    --bg-raised:#181c24;
+    --bg-alt:#1e2330;
+    --line:#2a2f3a;
+    --pink:#ff2d78;
+    --pink-dim:#c21f5c;
+    --text:#f2f1ee;
+    --text-dim:#8b93a3;
+    --ok:#33c06f;
+    --avis:#f5a524;
+    --vermell:#ff3b5c;
+    --toc:44px;
+    --font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0; padding:0; background:var(--bg); color:var(--text);}
+  body{font-family:var(--font); font-size:16px; line-height:1.4; min-height:100vh; min-height:100dvh;}
+  button,input,select,textarea{font-family:inherit; font-size:16px; color:inherit;}
+  .amagat{display:none !important;}
+
+  /* ---------- Capçalera ---------- */
+  .barra{
+    position:sticky; top:0; z-index:20;
+    background:rgba(17,20,26,.94); backdrop-filter:blur(8px);
+    border-bottom:1px solid var(--line);
+    /* L'app es dibuixa sota la barra d'estat (viewport-fit=cover), però a
+       Android env(safe-area-inset-top) sol valdre 0 encara que la barra hi
+       passi per sobre: amb 10px el títol quedava xafat. Un terra de 24px,
+       com el de la pantalla del codi. */
+    padding: max(24px, env(safe-area-inset-top)) 14px 10px;
+    display:flex; align-items:center; gap:10px;
+  }
+  .barra h1{
+    font-size:17px; font-weight:700; letter-spacing:.04em; text-transform:uppercase;
+    margin:0; flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  .btn-icona{
+    flex:0 0 auto; min-width:var(--toc); min-height:var(--toc);
+    display:flex; align-items:center; justify-content:center;
+    background:transparent; border:1px solid var(--line); border-radius:12px; color:var(--text);
+  }
+  .sync{
+    flex:0 0 auto; min-height:36px; padding:0 12px;
+    display:flex; align-items:center; gap:7px;
+    background:var(--bg-raised); border:1px solid var(--line); border-radius:999px;
+    font-size:13px; color:var(--text-dim);
+  }
+  .sync .punt{width:8px; height:8px; border-radius:50%; background:var(--ok); flex:0 0 auto;}
+  .sync.pendent{color:var(--avis); border-color:rgba(245,165,36,.4);}
+  .sync.pendent .punt{background:var(--avis);}
+  .sync.treballant .punt{animation:batec 1s infinite;}
+  @keyframes batec{50%{opacity:.25;}}
+
+  main{padding:16px 14px calc(30px + env(safe-area-inset-bottom)); max-width:560px; margin:0 auto;}
+
+  /* ---------- Comuns ---------- */
+  .card{background:var(--bg-raised); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:12px;}
+  .eyebrow{font-size:12px; letter-spacing:.22em; text-transform:uppercase; color:var(--pink); font-weight:700; margin-bottom:8px;}
+  .meta{font-size:14px; color:var(--text-dim);}
+  .buit{text-align:center; color:var(--text-dim); padding:26px 10px;}
+  .nota{
+    font-size:14px; color:var(--text-dim);
+    background:rgba(255,45,120,.07); border-left:3px solid var(--pink-dim);
+    border-radius:8px; padding:10px 12px; margin-bottom:14px;
+  }
+  .btn{
+    width:100%; min-height:54px; background:var(--pink); border:none; border-radius:12px;
+    color:#fff; font-weight:700; font-size:17px; letter-spacing:.02em;
+  }
+  .btn:active{background:var(--pink-dim);}
+  .btn.secundari{background:var(--bg-alt); border:1px solid var(--line); color:var(--text);}
+  .btn[disabled]{opacity:.45;}
+  /* Un enllaç amb cara de botó: els enllaços de text queden massa petits
+     per tocar-los amb el dit, i el blau del navegador no es llegeix aquí. */
+  a{color:var(--pink);}
+  a.btn{display:flex; align-items:center; justify-content:center; text-decoration:none;}
+  .camp{margin-bottom:12px;}
+  .camp label{display:block; font-size:13px; color:var(--text-dim); margin-bottom:5px;}
+  .camp input,.camp textarea,.camp select{
+    width:100%; min-height:var(--toc); background:var(--bg); border:1px solid var(--line);
+    border-radius:10px; padding:10px 12px;
+  }
+  .camp textarea{min-height:72px; resize:vertical;}
+
+  /* ---------- Selector de jugadora ---------- */
+  #vista-qui{max-width:460px; margin:0 auto; padding:max(24px, env(safe-area-inset-top)) 18px calc(24px + env(safe-area-inset-bottom));}
+  #vista-qui .logo{width:76px; height:76px; border-radius:18px; display:block; margin:0 auto 14px;}
+  #vista-qui h2{font-size:24px; font-weight:800; text-align:center; margin:0 0 4px; text-transform:uppercase; letter-spacing:.03em;}
+  .fila-jug{
+    display:flex; align-items:center; gap:13px; width:100%; text-align:left;
+    background:var(--bg-raised); border:1px solid var(--line);
+    border-radius:14px; padding:13px 14px; margin-bottom:9px; min-height:60px;
+  }
+  .fila-jug:active{background:var(--bg-alt);}
+  .dorsal{
+    flex:0 0 auto; width:38px; height:38px; border-radius:10px;
+    background:var(--bg-alt); border:1px solid var(--line);
+    display:flex; align-items:center; justify-content:center;
+    font-weight:800; font-size:15px; color:var(--pink);
+  }
+  .fila-jug .nom{font-size:18px; font-weight:700;}
+
+  /* El camp del codi */
+  /* Els codis son lletres i numeros ("as2u13"), no quatre xifres: amb
+     l'espaiat d'abans no es llegien, i el mobil hi posava majuscula sola. */
+  .pin-camp{
+    width:100%; min-height:64px; text-align:center;
+    font-size:26px; letter-spacing:.1em; font-weight:700; text-transform:lowercase;
+    background:var(--bg-raised); border:1px solid var(--line);
+    border-radius:14px; margin-bottom:6px; color:var(--text);
+  }
+  .pin-camp::placeholder{letter-spacing:.06em; font-size:17px; font-weight:500; color:var(--text-dim);}
+  .pin-camp:focus{outline:2px solid var(--pink-dim); outline-offset:0;}
+  /* Chrome pinta de blanc els camps que creu autocompletats i es carrega el tema */
+  .pin-camp:-webkit-autofill,
+  .pin-camp:-webkit-autofill:hover,
+  .pin-camp:-webkit-autofill:focus{
+    -webkit-text-fill-color:var(--text);
+    -webkit-box-shadow:0 0 0 1000px var(--bg-raised) inset;
+    caret-color:var(--text);
+  }
+
+  /* ---------- Inici ---------- */
+  .hola{font-size:26px; font-weight:800; margin:2px 0 2px;}
+  .accio{
+    display:flex; align-items:center; gap:14px; width:100%; text-align:left;
+    background:var(--bg-raised); border:1px solid var(--line); border-radius:16px;
+    padding:18px 16px; margin-bottom:11px; min-height:86px; color:var(--text);
+  }
+  .accio:active{background:var(--bg-alt);}
+  .accio .ic{font-size:30px; flex:0 0 auto;}
+  .accio .tit{font-size:18px; font-weight:700;}
+  .accio .sub{font-size:13.5px; color:var(--text-dim);}
+  .accio.fet{border-color:rgba(51,192,111,.45);}
+  .accio .fetmarca{margin-left:auto; color:var(--ok); font-size:13px; font-weight:700; flex:0 0 auto;}
+
+  /* ---------- Escales amb emoji ---------- */
+  .pregunta{margin-bottom:18px;}
+  .pregunta > .q{font-size:17px; font-weight:700; margin-bottom:9px;}
+  .escala{display:grid; grid-template-columns:repeat(5,1fr); gap:6px;}
+  .mood{
+    min-height:78px; padding:8px 2px;
+    background:var(--bg); border:1px solid var(--line); border-radius:12px;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px;
+  }
+  .mood .emoji{font-size:26px; line-height:1;}
+  .mood .lbl{font-size:10.5px; color:var(--text-dim); text-align:center; line-height:1.2;}
+  .mood[aria-pressed="true"]{background:var(--pink); border-color:var(--pink);}
+  .mood[aria-pressed="true"] .lbl{color:#fff; font-weight:600;}
+
+  /* ---------- Escala 0-10 ---------- */
+  .escala11{display:grid; grid-template-columns:repeat(6,1fr); gap:6px;}
+  .num{
+    min-height:var(--toc); background:var(--bg); border:1px solid var(--line);
+    border-radius:10px; font-size:17px; font-weight:700; color:var(--text-dim);
+  }
+  .num[aria-pressed="true"]{background:var(--pink); border-color:var(--pink); color:#fff;}
+  .extrems{display:flex; justify-content:space-between; font-size:12px; color:var(--text-dim); margin-top:6px;}
+
+  /* ---------- Sí / No ---------- */
+  .sino{display:grid; grid-template-columns:1fr 1fr; gap:8px;}
+  .sino.tres{grid-template-columns:repeat(3, 1fr);}
+  .sino button{
+    min-height:52px; background:var(--bg); border:1px solid var(--line);
+    border-radius:12px; font-size:16px; font-weight:700; color:var(--text-dim);
+  }
+  .sino button[aria-pressed="true"]{background:var(--pink); border-color:var(--pink); color:#fff;}
+
+  /* ---------- Mapa corporal ---------- */
+  .cos-cap{display:flex; justify-content:space-between; font-size:11px; letter-spacing:.12em;
+           text-transform:uppercase; color:var(--text-dim); padding:0 6px 4px;}
+  svg.cos{display:block; width:100%; max-width:260px; margin:0 auto;}
+  /* Blancs translúcids en comptes dels colors del fons: sobre la targeta
+     fosca, la silueta amb els colors de sempre gairebé no es veia. Les
+     zones que es poden tocar són més clares que el tors i els braços,
+     que són només decoració. */
+  svg.cos .decor{fill:rgba(255,255,255,.05); stroke:rgba(255,255,255,.15); stroke-width:1.5;}
+  svg.cos .zona{fill:rgba(255,255,255,.11); stroke:rgba(255,255,255,.32); stroke-width:1.6; cursor:pointer;}
+  svg.cos .zona[aria-pressed="true"]{fill:var(--pink); stroke:var(--pink);}
+  /* Les zones que van a sobre d'una altra, com l'adductor sobre la cuixa:
+     es distingeixen per la vora, que si no semblarien una cama a part. */
+  svg.cos .zona.sobre{stroke-dasharray:3 2.5;}
+  svg.cos .ull{fill:var(--bg); opacity:.75; pointer-events:none;}
+  .cares{display:flex; gap:8px; margin:0 0 12px;}
+  .cares .chip{flex:1;}
+  .zona-triada{
+    text-align:center; margin-top:8px; font-weight:700; min-height:24px;
+  }
+  .altres-zones{display:flex; gap:7px; flex-wrap:wrap; justify-content:center; margin-top:10px;}
+  .chip{
+    min-height:40px; padding:0 15px; background:var(--bg); border:1px solid var(--line);
+    border-radius:999px; color:var(--text-dim); font-size:14px;
+  }
+  .chip[aria-pressed="true"]{background:var(--pink); border-color:var(--pink); color:#fff; font-weight:600;}
+
+  /* ---------- Resum ---------- */
+  .xifres{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px;}
+  .xifra{background:var(--bg-raised); border:1px solid var(--line); border-radius:14px; padding:13px;}
+  .xifra .k{font-size:11px; letter-spacing:.14em; text-transform:uppercase; color:var(--text-dim);}
+  .xifra .v{font-size:25px; font-weight:800; line-height:1.15;}
+  .xifra .u{font-size:13px; color:var(--text-dim);}
+  .barres{display:flex; align-items:flex-end; gap:7px; height:110px; margin-top:6px;}
+  .barres .b{flex:1; display:flex; flex-direction:column; justify-content:flex-end; height:100%;}
+  .barres .b i{display:block; background:var(--pink-dim); border-radius:4px 4px 0 0; min-height:2px;}
+  .barres .b span{font-size:10px; color:var(--text-dim); text-align:center; margin-top:4px; display:block;}
+
+  /* ---------- Panell ---------- */
+  .alerta{
+    border-radius:12px; padding:11px 13px; margin-bottom:8px;
+    background:var(--bg-raised); border:1px solid var(--line); border-left:4px solid var(--avis);
+  }
+  .alerta.vermella{border-left-color:var(--vermell); background:rgba(255,59,92,.08);}
+  .alerta .qui{font-weight:700;}
+  .alerta .que{font-size:14px; color:var(--text-dim);}
+  .graella-embolcall{overflow-x:auto; margin:0 -14px; padding:0 14px;}
+  table.graella{border-collapse:separate; border-spacing:3px; font-size:13px;}
+  table.graella th{font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--text-dim); font-weight:600; padding:2px;}
+  table.graella td.nom{
+    text-align:left; font-weight:600; white-space:nowrap; padding-right:8px;
+    position:sticky; left:0; background:var(--bg); z-index:2;
+  }
+  /* Els equips d'una jugadora que n'te mes d'un */
+  .equips-jug{
+    margin-left:6px; padding:1px 6px; border-radius:999px;
+    background:var(--bg-alt); border:1px solid var(--line);
+    font-size:10.5px; font-weight:600; color:var(--text-dim); letter-spacing:.02em;
+  }
+  table.graella td.cel{
+    width:40px; height:40px; text-align:center; border-radius:8px;
+    background:var(--bg-alt); border:1px solid var(--line); font-weight:700; font-size:12px;
+  }
+  table.graella td.cel.buida{color:var(--text-dim); font-weight:400; opacity:.55;}
+  table.graella td.cel.limita{border-color:var(--vermell); border-width:2px;}
+  /* El dia que era de baixa: ni plena ni "no ha contestat". */
+  table.graella td.cel.de-baixa{color:var(--avis); opacity:1; font-weight:700;
+                                background:rgba(245,165,36,.10);}
+  table.graella td.cel .punt-mol{display:block; width:5px; height:5px; border-radius:50%; background:var(--avis); margin:1px auto 0;}
+  .barra-compliment{height:9px; background:var(--bg-alt); border-radius:999px; overflow:hidden; margin:8px 0 6px;}
+  .barra-compliment i{display:block; height:100%; background:var(--ok);}
+
+  /* ---------- Bloc plegable ---------- */
+  details.plegable{
+    background:var(--bg-raised); border:1px solid var(--line);
+    border-radius:14px; padding:13px; margin-bottom:12px;
+  }
+  details.plegable summary{
+    display:flex; align-items:center; gap:10px;
+    list-style:none; cursor:pointer; min-height:22px;
+  }
+  details.plegable summary::-webkit-details-marker{display:none;}
+  details.plegable summary .eyebrow{flex:1; margin:0;}
+  details.plegable summary .quantes{font-size:12.5px; font-weight:600; color:var(--text-dim);}
+  details.plegable summary .quantes.hi-ha{color:var(--avis);}
+  /* La fletxa gira en obrir-se */
+  details.plegable summary::after{
+    content:'\203a'; flex:0 0 auto; font-size:19px; line-height:1;
+    color:var(--text-dim); transform:rotate(90deg); transition:transform .15s;
+  }
+  details.plegable[open] summary::after{transform:rotate(-90deg);}
+
+  /* Quan les dades no són d'avui, que es vegi sense haver-ho de llegir. */
+  .card.altre-dia{border-color:var(--avis);}
+  .avis-dia{margin:9px 0 0; font-size:13.5px; color:var(--avis);}
+
+  .filtres-equip{display:flex; gap:6px; overflow-x:auto; padding:2px 0 10px; scrollbar-width:none;}
+  .filtres-equip::-webkit-scrollbar{display:none;}
+  table.graella th.dia-entreno{color:var(--text);}
+  /* La cel·la plena no ensenya la xifra: la forma de la setmana es llegeix
+     pel color, i el número surt a sota quan la toques. */
+  table.graella td.cel.plena{color:transparent;}
+  table.graella td.cel.triada{outline:2px solid var(--pink); outline-offset:1px;}
+  table.graella td.variacio{
+    width:54px; height:40px; text-align:center; border-radius:8px;
+    font-weight:700; font-size:12.5px;
+    background:var(--bg-raised); border:1px solid var(--line); color:var(--text-dim);
+  }
+  table.graella td.variacio.alt{background:rgba(245,165,36,.18); border-color:var(--avis); color:var(--avis);}
+  table.graella td.variacio.normal{color:var(--text);}
+  /* Al resum de partits la xifra SÍ que és la informació — són els minuts —
+     i no hi ha cap detall a sota on ensenyar-la en tocar-la. */
+  table.graella.minuts td.cel.plena{color:#fff; text-shadow:0 1px 2px rgba(0,0,0,.5);}
+  table.graella.minuts th .cara{font-size:15px; text-transform:none; letter-spacing:0;}
+  .barres-min{display:flex; flex-direction:column; gap:7px;}
+  .fila-min{display:flex; align-items:center; gap:9px; font-size:13.5px;}
+  .fila-min .qui{flex:0 0 42%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .fila-min .bar{flex:1; height:9px; background:var(--bg-alt); border-radius:999px; overflow:hidden;}
+  .fila-min .bar i{display:block; height:100%; background:var(--pink); border-radius:999px;}
+  /* No es diu .xifra: aquesta classe ja es la dels quadres grossos del resum
+     de la jugadora i li enganxaria el fons i el marc. */
+  .fila-min .tot{flex:0 0 76px; text-align:right; font-weight:700; white-space:nowrap;
+    font-variant-numeric:tabular-nums;}
+  .fila-min .quants{font-weight:400; font-size:11px; color:var(--text-dim);}
+  /* La safata del detall: fixa a baix de la pantalla mentre toques cel·les */
+  #detall-cel{
+    position:fixed; z-index:45; left:10px; right:10px;
+    bottom:calc(10px + env(safe-area-inset-bottom));
+    max-width:540px; margin:0 auto;
+    background:var(--bg-raised); border:1px solid var(--pink-dim);
+    border-radius:14px; padding:12px 38px 12px 14px;
+    box-shadow:0 10px 30px rgba(0,0,0,.55);
+    font-size:14px; line-height:1.45;
+    max-height:45vh; overflow-y:auto;
+  }
+  #detall-cel .info{display:block;}
+  #detall-cel .diu{
+    display:block; margin-top:7px; padding-top:7px;
+    border-top:1px solid var(--line); color:var(--text);
+  }
+  #detall-cel .diu b{color:var(--pink);}
+  #detall-cel .tanca{
+    position:absolute; top:6px; right:8px;
+    background:none; border:0; color:var(--text-dim);
+    font-size:21px; line-height:1; padding:4px 7px; cursor:pointer;
+  }
+
+  .detall-cel{
+    margin:10px 0 0; padding:10px 12px; font-size:14px; min-height:42px;
+    background:var(--bg); border:1px solid var(--line); border-radius:10px;
+    color:var(--text-dim);
+  }
+  .detall-cel b{color:var(--text);}
+  /* Tipus d'entrenament: botons grans amb els minuts que val cadascun */
+  .tipus-sessio{display:grid; grid-template-columns:1fr 1fr; gap:8px;}
+  .tipus{
+    min-height:68px; padding:10px 8px;
+    background:var(--bg); border:1px solid var(--line); border-radius:12px;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;
+  }
+  .tipus .nom{font-size:14.5px; font-weight:700; color:var(--text); text-align:center; line-height:1.2;}
+  .tipus .min{font-size:12px; color:var(--text-dim);}
+  .tipus[aria-pressed="true"]{background:var(--pink); border-color:var(--pink);}
+  .tipus[aria-pressed="true"] .nom,.tipus[aria-pressed="true"] .min{color:#fff;}
+
+  /* Minuts per jugadora, a la pantalla de partit de l'entrenador */
+  .fila-minuts{
+    display:flex; align-items:center; gap:10px;
+    padding:7px 0; border-bottom:1px solid var(--line);
+  }
+  .fila-minuts:last-of-type{border-bottom:none;}
+  .fila-minuts .qui{flex:1; min-width:0; font-size:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .fila-minuts select{
+    flex:0 0 auto; min-height:var(--toc); min-width:116px;
+    background:var(--bg); border:1px solid var(--line); border-radius:10px; padding:8px 10px;
+  }
+
+  .accions-staff{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px;}
+  .accions-staff .btn{font-size:15px; min-height:58px;}
+  .molestia{padding:9px 0; border-bottom:1px solid var(--line); font-size:14.5px;}
+  .molestia:last-child{border-bottom:none; padding-bottom:0;}
+  .molestia .qui{display:block; font-weight:700;}
+  .molestia .quan{display:block; color:var(--text-dim); font-size:13px;}
+  .molestia.limita .on{color:var(--vermell); font-weight:600;}
+
+  #toast{
+    position:fixed; z-index:50; left:14px; right:14px;
+    bottom:calc(18px + env(safe-area-inset-bottom));
+    max-width:532px; margin:0 auto;
+    background:var(--bg-alt); border:1px solid var(--line); border-left:3px solid var(--ok);
+    border-radius:12px; padding:13px 14px; font-size:15px;
+    box-shadow:0 8px 24px rgba(0,0,0,.5);
+    transition:opacity .2s ease, transform .2s ease;
+  }
+  #toast.ko{border-left-color:var(--pink);}
+  #toast.fora{opacity:0; transform:translateY(8px); pointer-events:none;}
+</style>
+<style>
+  /* ── nomes d'aquesta copia de proves ── */
+  .avis-prova{background:var(--pink-dim); color:#fff; font-size:12.5px; font-weight:600;
+              text-align:center; padding:7px 14px;}
+
+  .dia-fila{display:grid; grid-template-columns:52px 1fr auto; gap:3px 11px; align-items:center;
+            width:100%; text-align:left; background:var(--bg-alt); border:1px solid var(--line);
+            border-radius:11px; padding:11px; color:var(--text); margin-bottom:8px;}
+  .dia-fila.avui{border-color:var(--pink-dim);}
+  .dia-fila.partit{border-style:dashed;}
+  .dia-fila .qd{grid-column:1/2; grid-row:1/3; font-weight:800; font-size:12px;
+                letter-spacing:.05em; text-transform:uppercase; color:var(--text-dim); line-height:1.3;}
+  .dia-fila.avui .qd{color:var(--pink);}
+  .dia-fila .qd small{display:block; font-size:15px; letter-spacing:0; color:var(--text);}
+  .dia-fila .que{grid-column:2/3; grid-row:1/2; font-weight:600; font-size:14.5px; min-width:0;}
+  .dia-fila .det{grid-column:2/3; grid-row:2/3; min-width:0; color:var(--text-dim);
+                 font-size:12px; font-variant-numeric:tabular-nums;}
+  .dia-fila .car{grid-column:3/4; grid-row:1/3; text-align:right; font-weight:800;
+                 font-size:15px; font-variant-numeric:tabular-nums; white-space:nowrap;}
+  .dia-fila .car small{display:block; font-size:10px; font-weight:500; color:var(--text-dim);}
+  .dia-fila.cap .que{color:var(--text-dim); font-weight:500;}
+
+  .marca{display:inline-block; font-size:10.5px; font-weight:700; letter-spacing:.06em;
+         text-transform:uppercase; border-radius:4px; padding:1px 6px; margin-left:6px;
+         vertical-align:1px;}
+  .marca.conf{color:var(--ok); border:1px solid rgba(51,192,111,.45);}
+  .marca.plan{color:var(--text-dim); border:1px solid var(--line);}
+
+  .duo{display:flex; gap:10px;}
+  .duo>div{flex:1; background:var(--bg-alt); border:1px solid var(--line);
+           border-radius:11px; padding:11px 12px; min-width:0;}
+  .duo .xifra{font-size:25px; font-weight:800; line-height:1.1; font-variant-numeric:tabular-nums;}
+  .duo .et{color:var(--text-dim); font-size:11.5px; margin-top:2px;}
+
+  .avis-setm{border-left:3px solid var(--avis); background:rgba(245,165,36,.07);
+             border-radius:0 10px 10px 0; padding:10px 12px; margin-top:11px; font-size:13.5px;}
+  .avis-setm b{color:var(--avis);}
+
+  .tasca{display:grid; grid-template-columns:1fr auto; gap:4px 10px; background:var(--bg-alt);
+         border:1px solid var(--line); border-radius:11px; padding:10px 11px;
+         align-items:center; margin-bottom:8px;}
+  .tasca .nom{grid-column:1/2; grid-row:1/2; font-weight:600; font-size:14.5px; min-width:0;}
+  .tasca .sota{grid-column:1/2; grid-row:2/3; color:var(--text-dim); font-size:12px;
+               font-variant-numeric:tabular-nums;}
+  .tasca .mins{grid-column:2/3; grid-row:1/3; display:flex; align-items:center; gap:2px;}
+  .pas{width:32px; height:32px; border-radius:9px; background:transparent;
+       border:1px solid var(--line); color:var(--text); font-size:17px; line-height:1;
+       display:grid; place-items:center;}
+  .valor{min-width:54px; text-align:center; font-weight:700; font-size:15px;
+         font-variant-numeric:tabular-nums;}
+  .valor small{display:block; font-size:10px; font-weight:500; color:var(--text-dim);}
+  .treu{background:transparent; border:0; color:var(--text-dim); font-size:18px;
+        padding:0 2px; line-height:1;}
+
+  .repeteix{display:flex; align-items:center; gap:12px; width:100%; background:var(--bg-alt);
+            border:1px solid var(--line); border-radius:14px; padding:13px 14px;
+            color:var(--text); text-align:left; margin-bottom:12px;}
+  .repeteix .ic{font-size:20px; line-height:1;}
+  .repeteix b{display:block; font-size:15.5px;}
+  .repeteix span{color:var(--text-dim); font-size:12.5px;}
+
+  .xips{display:flex; flex-wrap:wrap; gap:7px;}
+  .xip-ex{background:var(--bg-alt); color:var(--text); border:1px solid var(--line);
+          border-radius:999px; padding:7px 12px; font-size:13.5px; min-height:36px;}
+  .xip-ex .pes{color:var(--text-dim); font-size:11.5px; margin-left:5px;}
+  .mes-link{background:transparent; border:0; color:var(--pink); font-size:13.5px;
+            font-weight:600; padding:8px 0 0;}
+
+  .barra-fila{display:grid; grid-template-columns:66px 1fr 44px; gap:9px;
+              align-items:center; margin-bottom:10px;}
+  .barra-fila .et{color:var(--text-dim); font-size:12px;}
+  .pista{background:var(--bg-alt); border-radius:999px; height:12px; overflow:hidden;}
+  .ple{height:100%; border-radius:999px;}
+  .barra-fila .n{text-align:right; font-weight:700; font-size:14px;
+                 font-variant-numeric:tabular-nums;}
+
+  .jug-fila{display:grid; grid-template-columns:1fr auto; gap:3px 10px; align-items:center;
+            padding-bottom:9px; border-bottom:1px solid var(--line); margin-bottom:9px;}
+  .jug-fila:last-child{border-bottom:0; padding-bottom:0; margin-bottom:0;}
+  .jug-fila .nom{grid-column:1/2; grid-row:1/2; font-weight:600;}
+  .jug-fila .per{grid-column:1/2; grid-row:2/3; color:var(--text-dim); font-size:12.5px;}
+  .jug-fila .dif{grid-column:2/3; grid-row:1/3; font-weight:800; font-size:15px;
+                 font-variant-numeric:tabular-nums; white-space:nowrap;}
+
+  .nota-peu{color:var(--text-dim); font-size:12.5px; line-height:1.55;
+            border-top:1px solid var(--line); margin-top:12px; padding-top:12px;}
+</style>
+</head>
+<body>
+<div class="avis-prova">Prova &middot; no es connecta amb el full i les dades s&oacute;n inventades</div>
+
+<!-- ════════ Qui ets ════════ -->
+<section id="vista-qui">
+  <img src="../icon-192.png" alt="" class="logo">
+  <h2>Rendiment</h2>
+  <p class="meta" style="text-align:center; margin:0 0 22px">Equips de rendiment</p>
+
+  <form id="form-codi" autocomplete="off">
+    <input id="codi" class="pin-camp" type="text" placeholder="codi" aria-label="El teu codi"
+           autocomplete="off" autocorrect="off" spellcheck="false"
+           autocapitalize="none">
+    <p class="error meta" id="codi-error" style="color:var(--pink); text-align:center; min-height:20px"></p>
+    <button class="btn" type="submit" id="codi-entra">Entrar</button>
+  </form>
+
+  <p class="meta" style="text-align:center; margin-top:18px">
+    Aquesta és una còpia de proves. Hi serveix qualsevol codi: no es connecta amb el
+    full i res del que facis aquí no s'hi desa.
+  </p>
+
+  <!-- Quan alguna cosa no quadra, el primer que cal saber és si el mòbil ja
+       té l'última versió. Sense això es perd molta estona. -->
+  <p class="meta" id="versio" style="text-align:center; margin-top:22px; opacity:.4; font-size:11px"></p>
+</section>
+
+<!-- ════════ App ════════ -->
+<div id="vista-app" class="amagat">
+  <div class="barra">
+    <button class="btn-icona amagat" id="enrere" aria-label="Enrere">←</button>
+    <h1 id="titol">Rendiment</h1>
+    <button class="sync" id="estat-sync"><span class="punt"></span><span id="estat-sync-text">Sincronitzat</span></button>
+  </div>
+  <main id="contingut"></main>
+
+  <!-- La safata del detall d'una cel.la del panell. Fixa a baix de la
+       pantalla: abans sortia sota la graella i s'havia de saber que calia
+       baixar-hi per veure-la. -->
+  <p id="detall-cel" class="amagat"></p>
+</div>
+
+<div id="toast" class="amagat"></div>
+
+<!-- El mapa del cos no fa falta en aquesta prova. -->
+
+<!-- Sense CONFIG: aquesta còpia no parla amb cap API. -->
+<script src="app.js"></script>
+</body>
+</html>
