@@ -97,7 +97,7 @@
     { dia: 'dv', num: 4, llarg: 'Divendres 4 de desembre', avui: true, estat: 'previst', tasques: [
       { id: 'esc', min: 10 }, { id: '3x3', min: 15 }, { id: '2x2', min: 14 },
       { id: '5x5', min: 28 }, { id: 'cal', min: 7 }] },
-    { dia: 'ds', num: 5, llarg: 'Dissabte 5 de desembre', estat: 'partit', tasques: [] },
+    { dia: 'ds', num: 5, llarg: 'Dissabte 5 de desembre', estat: 'partit', minuts: false, tasques: [] },
     { dia: 'dg', num: 6, llarg: 'Diumenge 6 de desembre', estat: 'cap', tasques: [] }
   ];
 
@@ -244,23 +244,79 @@
     '</button>';
   }
 
-  /* El bloc de dalt de tot: què toca avui i un sol botó. */
+  /* El bloc de dalt de tot. No descriu el dia: diu què toca fer ara, i el
+     títol és l'acció. Un sol botó, el que toqui.
+
+     Important: ha de poder callar. Quan ja està tot fet es posa verd i no
+     demana res. Un bloc que sempre crida deixa de voler dir res. */
+  /* L'app encara no sap quins dies toca entrenar cada equip. Fins que ho
+     sàpiga (sortirà sol de les sessions que els entrenadors vagin confirmant),
+     el dia de la setmana fa de substitut: entre setmana s'ofereix entrar un
+     entrenament, i el cap de setmana, el partit.
+
+     Només un dels estats demana res de debò: el de confirmar una sessió que
+     ja tens plantejada. Els altres dos són una OFERTA, i per això van en
+     gris i amb botó secundari. Un botó magenta cada dimarts de descans
+     s'acaba ignorant, i amb ell s'ignora el dia que sí que calia. */
   function blocAvui() {
     const d = SETMANA[indexAvui()];
     const t = totalsDe(d.tasques);
-    const fet = d.estat === 'fet';
-    return '<div class="avui' + (fet ? ' fet' : '') + '">' +
+    const capDeSetmana = d.dia === 'ds' || d.dia === 'dg';
+    let classe = '', tit, det, boto, secundari = false;
+
+    if (d.estat === 'fet') {
+      classe = ' fet';
+      tit = 'Sessi&oacute; confirmada';
+      det = d.tasques.length + ' exercicis &middot; ' + t.min + ' min &middot; c&agrave;rrega ' +
+            mil(t.car);
+      boto = 'Veure com ha anat';
+      secundari = true;
+    } else if (capDeSetmana && d.minuts) {
+      classe = ' fet';
+      tit = 'Partit entrat';
+      det = 'Ja hi s&oacute;n els minuts de cada jugadora.';
+      boto = 'Veure el partit';
+      secundari = true;
+    } else if (d.tasques.length) {
+      // L'únic estat que demana alguna cosa: hi ha sessió plantejada i
+      // encara no s'ha confirmat.
+      tit = 'Confirma la sessi&oacute; d&rsquo;avui';
+      det = 'Tens ' + d.tasques.length + ' exercicis plantejats, ' + t.min + ' min. ' +
+            'En acabar, canvia el que calgui i envia.';
+      boto = 'Confirmar la sessi&oacute;';
+    } else if (capDeSetmana) {
+      classe = ' calma';
+      tit = 'Heu jugat avui?';
+      det = 'Si hi ha hagut partit, entra els minuts de cada jugadora: la c&agrave;rrega ' +
+            'del dia surt sola d&rsquo;aqu&iacute;. Si no, no has de fer res.';
+      boto = 'Entrar el partit';
+      secundari = true;
+    } else {
+      classe = ' calma';
+      tit = 'Avui no tens res plantejat';
+      det = 'Si heu entrenat, munta la sessi&oacute; ara: amb el bot&oacute; de repetir ' +
+            'l&rsquo;&uacute;ltima &eacute;s mig minut. Si era dia de descans, no has de fer res.';
+      boto = 'Entrar l&rsquo;entrenament d&rsquo;avui';
+      secundari = true;
+    }
+
+    return '<div class="avui' + classe + '">' +
       '<div class="qd">' + esc(d.llarg) + '</div>' +
-      (fet
-        ? '<div class="que">Sessi&oacute; confirmada</div>' +
-          '<div class="det">' + d.tasques.length + ' exercicis &middot; ' + t.min +
-            ' min &middot; c&agrave;rrega ' + mil(t.car) + '</div>' +
-          '<button type="button" class="btn secundari" id="avui-boto">Veure com ha anat</button>'
-        : '<div class="que">Avui toca entrenar</div>' +
-          '<div class="det">Tens ' + d.tasques.length + ' exercicis previstos. En acabar, ' +
-            'confirma el que heu fet de deb&ograve;.</div>' +
-          '<button type="button" class="btn" id="avui-boto">Confirmar la sessi&oacute; d&rsquo;avui</button>') +
+      '<div class="que">' + tit + '</div>' +
+      '<div class="det">' + det + '</div>' +
+      '<button type="button" class="btn' + (secundari ? ' secundari' : '') +
+        '" id="avui-boto">' + boto + '</button>' +
+      '<button type="button" class="despres" id="avui-planificar">' +
+        'Planificar la setmana &rarr;</button>' +
     '</div>';
+  }
+
+  /** Quant s'han separat, de mitjana, el que es preveia i el que han dit
+      elles. És el titular que porta a "Com anem". */
+  function desviacio() {
+    const amb = HISTORIC.filter((w) => w.sentida);
+    if (!amb.length) return 0;
+    return Math.round((amb.reduce((t, w) => t + w.sentida / w.car, 0) / amb.length - 1) * 100);
   }
 
   function pintaPanell() {
@@ -329,7 +385,20 @@
         '</details>' +
       '</div>' +
 
-      resumSetmanes() +
+      /* Les dues seccions de números tenen pantalla pròpia. Aquí només hi
+         queda el titular: amagar el detall i deixar-hi l'esquer és el que
+         fa que algú hi entri. Dins d'un plegable es llegeixen un cop i no
+         s'obren mai més. */
+      '<button type="button" class="enll hook" id="ves-comanem">' +
+        '<span class="ic">&#128200;</span>' +
+        '<span><b>Com anem</b><span class="sub">' +
+          (desviacio()
+            ? 'Les tres &uacute;ltimes setmanes les han sentides <b>un ' +
+              Math.abs(desviacio()) + ' % m&eacute;s ' + (desviacio() > 0 ? 'dures' : 'suaus') +
+              '</b> del que estava previst.'
+            : 'La c&agrave;rrega de les &uacute;ltimes setmanes i on van els minuts.') +
+        '</span></span>' +
+      '</button>' +
 
       // El que es fa de tant en tant, fora del camí del que es fa cada dia.
       '<details class="plegable" style="margin-bottom:14px">' +
@@ -338,6 +407,8 @@
         '<div class="mes-llista">' +
           '<button type="button" class="enll" id="ves-planificar">' +
             '<span class="ic">&#128197;</span> Planificar la setmana</button>' +
+          '<button type="button" class="enll" id="ves-comanem-2">' +
+            '<span class="ic">&#128200;</span> Com anem</button>' +
           '<button type="button" class="enll" data-encara>' +
             '<span class="ic">&#127936;</span> Dia de partit</button>' +
           '<button type="button" class="enll" data-encara>' +
@@ -355,11 +426,19 @@
       b.addEventListener('click', () => obreAlerta(Number(b.getAttribute('data-alerta')))));
     $('#avui-boto').addEventListener('click', () => {
       iDia = indexAvui();
+      const d = SETMANA[iDia];
+      const capDeSetmana = d.dia === 'ds' || d.dia === 'dg';
       vineDe = 'panell';
-      if (SETMANA[iDia].estat === 'fet') pintaComHaAnat();
-      else obreDia(iDia);
+      if (d.estat === 'fet') pintaComHaAnat();
+      // El dia de partit no és a la prova: el formulari dels minuts ja
+      // existeix a l'app de debò i no canvia.
+      else if (capDeSetmana) avisa('El dia de partit no &eacute;s a la prova: ja el tens a l&rsquo;app');
+      else obreDia(iDia);     // amb sessió plantejada o sense: s'hi munta igual
     });
+    if ($('#avui-planificar')) $('#avui-planificar').addEventListener('click', aLaSetmana);
     $('#ves-planificar').addEventListener('click', aLaSetmana);
+    $('#ves-comanem').addEventListener('click', alsNumeros);
+    $('#ves-comanem-2').addEventListener('click', alsNumeros);
     $$('#contingut [data-encara]').forEach((b) => b.addEventListener('click', () =>
       avisa('A la prova nom&eacute;s hi ha el que &eacute;s nou')));
     $('#surt').addEventListener('click', () => {
@@ -456,11 +535,7 @@
           '<small>' + (w.sentida ? mil(w.sentida) : 'encara no') + '</small></span>' +
       '</div>').join('');
 
-    // De mitjana, quant s'han separat les dues
-    const ambTotes2 = totes.filter((w) => w.sentida);
-    const desvi = ambTotes2.length
-      ? Math.round((ambTotes2.reduce((t, w) => t + w.sentida / w.car, 0) / ambTotes2.length - 1) * 100)
-      : 0;
+    const desvi = desviacio();
 
     const suma = {};
     let totalMin = 0;
@@ -501,13 +576,29 @@
           '</b> del que estava previst. Si això es manté, els pesos dels exercicis es ' +
           'queden curts.</div>'
         : '') +
-      '<p class="eyebrow" style="margin:18px 0 8px">On van els minuts</p>' +
-      '<span style="display:flex; height:14px; border-radius:999px; overflow:hidden">' +
-        trams + '</span>' +
+    '</div>' +
+
+    '<div class="card"><div class="eyebrow">On van els minuts</div>' +
+      '<span style="display:flex; height:14px; border-radius:999px; overflow:hidden; ' +
+        'margin-top:12px">' + trams + '</span>' +
       '<p style="margin:9px 0 0">' + llegenda + '</p>' +
       '<p class="nota-peu">Suma de les quatre setmanes. Surt sol de l&rsquo;etiqueta que porta ' +
         'cada exercici, i per això s&rsquo;ha de guardar des del primer dia.</p>' +
     '</div>';
+  }
+
+  /* ═════════ com anem ═════════
+     Els números tenen destinació pròpia amb nom. Abans eren els dos últims
+     blocs de la portada: la gent els veia cada dia sense buscar-los, però
+     feien la portada el doble de llarga. */
+  function alsNumeros() {
+    vista = 'comanem';
+    $('#titol').textContent = 'Com anem';
+    $('#enrere').classList.remove('amagat');
+    $('#contingut').innerHTML =
+      '<p class="meta" style="margin:0 0 14px">U17 &middot; les quatre &uacute;ltimes setmanes</p>' +
+      resumSetmanes();
+    window.scrollTo(0, 0);
   }
 
   function carregaSetmana() {
@@ -814,7 +905,7 @@
      és una manera de saber-ho que es trenca el dia que es canvia una
      paraula. */
   $('#enrere').addEventListener('click', () => {
-    if (vista === 'setmana' || vista === 'alerta') alPanell();
+    if (vista === 'setmana' || vista === 'alerta' || vista === 'comanem') alPanell();
     else if (vista === 'dia' && vineDe === 'panell') alPanell();
     else aLaSetmana();
   });

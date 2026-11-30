@@ -449,6 +449,11 @@
   .avui .btn{min-height:52px;}
   .avui.fet{border-color:rgba(51,192,111,.4);}
   .avui.fet .que{color:var(--ok);}
+  .avui.calma .que{color:var(--text-dim);}
+  /* L'altra cosa que pot voler fer, sense competir amb el botó. */
+  .avui .despres{display:block; width:100%; margin-top:10px; background:transparent;
+                 border:0; color:var(--pink); font-family:inherit; font-size:14.5px;
+                 font-weight:600; padding:6px 0; text-align:center;}
 
   /* ── el calaix "més": el que es fa de tant en tant ── */
   .mes-llista{display:grid; gap:8px; margin-top:12px;}
@@ -457,6 +462,16 @@
     background:var(--bg-alt); border:1px solid var(--line); border-radius:11px;
     color:var(--text); font-size:15px; padding:13px 14px; font-family:inherit;}
   .mes-llista button.enll .ic{flex:0 0 auto; font-size:17px;}
+  /* El titular que porta a "Com anem": la raó per entrar-hi, a la portada. */
+  button.enll.hook{display:flex; align-items:flex-start; gap:11px; width:100%;
+    text-align:left; background:var(--bg-raised); border:1px solid var(--line);
+    border-radius:14px; color:var(--text); font-family:inherit; font-size:15px;
+    padding:14px 15px; margin-bottom:14px;}
+  button.enll.hook .ic{flex:0 0 auto; font-size:18px; line-height:1.3;}
+  button.enll.hook b{display:block; font-size:15.5px;}
+  button.enll.hook .sub{display:block; font-size:13.5px; color:var(--text-dim);
+                        margin-top:3px; line-height:1.45;}
+  button.enll.hook .sub b{display:inline; font-size:inherit; color:var(--carrega);}
   .mes-setm{display:flex; align-items:center; gap:8px; margin-top:2px;}
   .mes-setm .meta{flex:1; text-align:center;}
   .llegenda{margin:10px 0 0; display:grid; gap:7px;}
