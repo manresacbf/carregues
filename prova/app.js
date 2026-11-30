@@ -66,9 +66,12 @@
   /* Les tres setmanes d'abans, ja confirmades: serveixen per al resum i per
      tenir amb què comparar la que s'està plantejant. */
   const HISTORIC = [
-    { et: '9 – 15 nov',  car: 1096, fases: { com: 72, tac: 38, tec: 44, esc: 22, rec: 14 } },
-    { et: '16 – 22 nov', car: 1184, fases: { com: 81, tac: 41, tec: 40, esc: 22, rec: 14 } },
-    { et: '23 – 29 nov', car: 870,  fases: { com: 54, tac: 26, tec: 28, esc: 14, rec: 8 } }
+    { et: '9 – 15 nov',  car: 1096, sentida: 1210,
+      fases: { com: 72, tac: 38, tec: 44, esc: 22, rec: 14 } },
+    { et: '16 – 22 nov', car: 1184, sentida: 1198,
+      fases: { com: 81, tac: 41, tec: 40, esc: 22, rec: 14 } },
+    { et: '23 – 29 nov', car: 870,  sentida: 1020,
+      fases: { com: 54, tac: 26, tec: 28, esc: 14, rec: 8 } }
   ];
 
   const ULTIM = [
@@ -329,16 +332,30 @@
     const totes = HISTORIC.concat([
       { et: '30 nov – 6 des', car: carregaSetmana(), fases: fasesSetmana(), ara: true }
     ]);
-    const maxCar = Math.max.apply(null, totes.map((w) => w.car));
+    const maxCar = Math.max.apply(null, totes.map((w) => Math.max(w.car, w.sentida || 0)));
+
+    const ample = (v) => Math.max(3, Math.round(v / maxCar * 100));
 
     const barres = totes.map((w) =>
-      '<div class="barra-fila" style="grid-template-columns:88px 1fr 52px">' +
+      '<div class="setm-fila">' +
         '<span class="et"' + (w.ara ? ' style="color:var(--pink)"' : '') + '>' + w.et + '</span>' +
-        '<span class="pista"><span class="ple" style="width:' +
-          Math.max(3, Math.round(w.car / maxCar * 100)) + '%; background:' +
-          (w.ara ? 'var(--pink)' : 'var(--text-dim)') + '"></span></span>' +
-        '<span class="n">' + mil(w.car) + '</span>' +
+        '<span class="dues-barres">' +
+          '<span class="pista mini"><span class="ple" style="width:' + ample(w.car) +
+            '%; background:' + (w.ara ? 'var(--pink)' : 'var(--text-dim)') + '"></span></span>' +
+          '<span class="pista mini">' + (w.sentida
+            ? '<span class="ple" style="width:' + ample(w.sentida) +
+              '%; background:var(--avis)"></span>'
+            : '') + '</span>' +
+        '</span>' +
+        '<span class="nn">' + mil(w.car) +
+          '<small>' + (w.sentida ? mil(w.sentida) : 'encara no') + '</small></span>' +
       '</div>').join('');
+
+    // De mitjana, quant s'han separat les dues
+    const ambTotes2 = totes.filter((w) => w.sentida);
+    const desvi = ambTotes2.length
+      ? Math.round((ambTotes2.reduce((t, w) => t + w.sentida / w.car, 0) / ambTotes2.length - 1) * 100)
+      : 0;
 
     const suma = {};
     let totalMin = 0;
@@ -362,9 +379,23 @@
         Math.round(suma[f.id] / totalMin * 100) + ' %</span>').join('');
 
     return '<div class="card"><div class="eyebrow">Les últimes setmanes</div>' +
-      '<div style="margin-top:12px">' + barres + '</div>' +
-      '<p class="meta" style="margin:2px 0 0">Càrrega de cada setmana. L&rsquo;última és ' +
-        'la que tens plantejada ara.</p>' +
+      '<p class="meta" style="margin:10px 0 10px">' +
+        '<span style="display:inline-flex; align-items:center; gap:5px; margin-right:14px">' +
+          '<span style="width:9px; height:9px; border-radius:2px; background:var(--text-dim)"></span>' +
+          'Previst</span>' +
+        '<span style="display:inline-flex; align-items:center; gap:5px">' +
+          '<span style="width:9px; height:9px; border-radius:2px; background:var(--avis)"></span>' +
+          'El que han dit elles</span>' +
+      '</p>' +
+      '<div>' + barres + '</div>' +
+      '<p class="meta" style="margin:2px 0 0">L&rsquo;última setmana és la que tens ' +
+        'plantejada: encara no l&rsquo;han viscuda, i per això no hi ha res a comparar.</p>' +
+      (desvi
+        ? '<div class="avis-setm" style="margin-top:11px">Les setmanes passades les han ' +
+          'sentides <b>un ' + Math.abs(desvi) + ' % més ' + (desvi > 0 ? 'dures' : 'suaus') +
+          '</b> del que estava previst. Si això es manté, els pesos dels exercicis es ' +
+          'queden curts.</div>'
+        : '') +
       '<p class="eyebrow" style="margin:18px 0 8px">On van els minuts</p>' +
       '<span style="display:flex; height:14px; border-radius:999px; overflow:hidden">' +
         trams + '</span>' +
