@@ -344,7 +344,7 @@
         // que no contesta ja surt a la llista de dalt amb el seu nom.
         if (v === null || v === undefined) return '<td class="cel buida"></td>';
         const p = 0.16 + (v / max) * 0.64;
-        return '<td class="cel plena" style="background:rgba(79,176,232,' + p.toFixed(2) + ')">' +
+        return '<td class="cel plena" style="background:rgba(var(--carrega-rgb),' + p.toFixed(2) + ')">' +
           (j.mol[i] ? '<span class="punt-mol"></span>' : '') + '</td>';
       }).join('') + '</tr>').join('');
 
@@ -372,14 +372,14 @@
           '<summary><span class="eyebrow">Qu&egrave; vol dir aix&ograve;</span>' +
             '<span class="quantes">tres codis</span></summary>' +
           '<div class="llegenda">' +
-            '<div><span class="mostra" style="background:rgba(79,176,232,.62)"></span>' +
+            '<div><span class="mostra" style="background:rgba(var(--carrega-rgb),.62)"></span>' +
               'La c&agrave;rrega del dia. Com m&eacute;s enc&egrave;s, m&eacute;s dura ' +
               'va ser, comparada amb la resta de la graella.</div>' +
-            '<div><span class="mostra" style="background:rgba(79,176,232,.30)">' +
+            '<div><span class="mostra" style="background:rgba(var(--carrega-rgb),.30)">' +
               '<span class="punt-mol" style="position:absolute; left:50%; bottom:4px; ' +
               'transform:translateX(-50%)"></span></span>' +
               'Aquell dia va dir alguna cosa. Toca la cel&middot;la i ho veur&agrave;s.</div>' +
-            '<div><span class="mostra" style="background:rgba(255,255,255,.05)"></span>' +
+            '<div><span class="mostra" style="background:var(--gris-fons)"></span>' +
               'Era de baixa. Una cel&middot;la del tot buida vol dir que no va contestar.</div>' +
           '</div>' +
         '</details>' +
@@ -525,7 +525,7 @@
         '<span class="et"' + (w.ara ? ' style="color:var(--pink)"' : '') + '>' + w.et + '</span>' +
         '<span class="dues-barres">' +
           '<span class="pista mini"><span class="ple" style="width:' + ample(w.car) +
-            '%; background:' + (w.ara ? '#c7ccd4' : 'var(--text-dim)') + '"></span></span>' +
+            '%; background:' + (w.ara ? 'var(--previst-ara)' : 'var(--text-dim)') + '"></span></span>' +
           '<span class="pista mini">' + (w.sentida
             ? '<span class="ple" style="width:' + ample(w.sentida) +
               '%; background:var(--carrega)"></span>'
@@ -897,7 +897,52 @@
     window.scrollTo(0, 0);
   }
 
+  /* ═════════ el fons ═════════
+
+     Tres estats, i en aquest ordre: el que hagi triat aquí l'interruptor,
+     si no el que digui el mòbil, i si el mòbil no diu res, fosc.
+
+     Res d'això és a l'app de debò: aquí hi és per poder comparar els dos
+     fons sense haver de canviar la configuració del telèfon. */
+  const CLAU_TEMA = 'prova-tema';
+
+  function temaGuardat() {
+    try { return localStorage.getItem(CLAU_TEMA) || ''; } catch (e) { return ''; }
+  }
+
+  function temaQueEsVeu() {
+    const t = temaGuardat();
+    if (t) return t;
+    return (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches)
+      ? 'clar' : 'fosc';
+  }
+
+  function posaTema(t) {
+    if (t) document.documentElement.setAttribute('data-tema', t);
+    else document.documentElement.removeAttribute('data-tema');
+    try { if (t) localStorage.setItem(CLAU_TEMA, t); } catch (e) { /* mode privat */ }
+    // La barra d'estat del mòbil no llegeix les variables: se li ha de dir.
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content',
+        getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#11141a');
+    }
+    const boto = $('#tema');
+    if (boto) {
+      const ara = temaQueEsVeu();
+      boto.textContent = ara === 'clar' ? '◑' : '◐';
+      boto.setAttribute('aria-label',
+        ara === 'clar' ? 'Passar al fons fosc' : 'Passar al fons clar');
+    }
+  }
+
   /* ═════════ arrencada ═════════ */
+  posaTema(temaGuardat());
+  $('#tema').addEventListener('click', () => {
+    posaTema(temaQueEsVeu() === 'clar' ? 'fosc' : 'clar');
+    avisa(temaQueEsVeu() === 'clar' ? 'Fons clar' : 'Fons fosc');
+  });
+
   $('#form-codi').addEventListener('submit', entra);
   // La fletxa torna d'on has vingut: del dia a la setmana, i de la setmana
   // al panell.

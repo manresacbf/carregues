@@ -15,24 +15,133 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Rendiment">
 <style>
+  /* ──────────────────────────────────────────────────────────────────
+     DUES PALETES
+
+     Tot el color de l'app passa per aquestes variables, i per això es pot
+     canviar de fons sense tocar cap regla. El fosc és el de sempre i es
+     queda com a opció per defecte; el clar s'activa sol si el mòbil està
+     en mode clar, i l'interruptor de la barra de dalt mana per sobre
+     de totes dues coses.
+
+     El que NO és una inversió: l'escala de càrrega de la graella. Un blau
+     que es llegeix bé al 16 % sobre negre és pràcticament blanc sobre
+     blanc, així que cada fons té el seu blau (--carrega-rgb). El mateix
+     val per al magenta, el verd i el taronja: sobre blanc necessiten ser
+     més foscos per poder-se llegir.
+     ────────────────────────────────────────────────────────────────── */
   :root{
     --bg:#11141a;
     --bg-raised:#181c24;
     --bg-alt:#1e2330;
     --line:#2a2f3a;
-    --pink:#ff2d78;
+    --bg-vel:rgba(17,20,26,.94);        /* la barra de dalt, translúcida */
+    --pink:#ff2d78;                     /* farciments: hi va text blanc a sobre */
     --pink-dim:#c21f5c;
+    --pink-text:#ff2d78;                /* magenta com a TEXT sobre el fons */
+    --pink-fons:rgba(255,45,120,.10);
     --text:#f2f1ee;
     --text-dim:#8b93a3;
     --ok:#33c06f;
+    --ok-tenue:rgba(51,192,111,.45);
     --avis:#f5a524;
+    --avis-tenue:rgba(245,165,36,.45);
+    --avis-fons:rgba(245,165,36,.09);
     --vermell:#ff3b5c;
+    --vermell-tenue:rgba(255,59,92,.45);
+    --vermell-fons:rgba(255,59,92,.08);
+    --vermell-suau:#ff8fa3;
+    --gris-fons:rgba(255,255,255,.05);  /* el dia de baixa a la graella */
+    --cos-fons:rgba(255,255,255,.11);   /* el ninot d'on fa mal */
+    --cos-vora:rgba(255,255,255,.32);
+    --cos-decor:rgba(255,255,255,.05);
+    --cos-decor-vora:rgba(255,255,255,.15);
+    --ull:var(--bg);
     /* La càrrega té escala pròpia. Abans era el magenta del club, que ja
        vol dir "triat" i "botó principal": dins la mateixa pantalla, més
        magenta volia dir alhora "això està seleccionat" i "això ha estat dur". */
     --carrega:#4fb0e8;
+    --carrega-rgb:79,176,232;
+    --previst-ara:#c7ccd4;
+    --ombra:rgba(0,0,0,.55);
+    --btn-off:var(--pink-dim);
+    --btn-off-text:rgba(255,255,255,.6);
     --toc:44px;
     --font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  }
+
+  /* El mòbil ja sap què vol la persona. Si diu mode clar, l'app el fa
+     servir, llevat que l'interruptor digui una altra cosa. */
+  @media (prefers-color-scheme: light){
+    :root:not([data-tema="fosc"]){
+      --bg:#f3f5f8;
+      --bg-raised:#ffffff;
+      --bg-alt:#eaeef3;
+      --line:#d7dde5;
+      --bg-vel:rgba(243,245,248,.94);
+      --pink:#e3186b;
+      --pink-dim:#ad1252;
+      --pink-text:#b4145a;
+      --pink-fons:rgba(227,24,107,.08);
+      --text:#171a1f;
+      --text-dim:#5f6774;
+      --ok:#1f8f4e;
+      --ok-tenue:rgba(31,143,78,.5);
+      --avis:#a76a00;
+      --avis-tenue:rgba(167,106,0,.4);
+      --avis-fons:rgba(245,165,36,.16);
+      --vermell:#c81e3c;
+      --vermell-tenue:rgba(200,30,60,.4);
+      --vermell-fons:rgba(200,30,60,.06);
+      --vermell-suau:#9d1631;
+      --gris-fons:rgba(0,0,0,.05);
+      --cos-fons:rgba(0,0,0,.06);
+      --cos-vora:rgba(0,0,0,.28);
+      --cos-decor:rgba(0,0,0,.03);
+      --cos-decor-vora:rgba(0,0,0,.13);
+      --ull:rgba(0,0,0,.45);
+      --carrega:#1b7ab8;
+      --carrega-rgb:27,122,184;
+      --previst-ara:#9aa3ae;
+      --ombra:rgba(20,30,50,.18);
+      --btn-off:#e6e9ef;
+      --btn-off-text:#98a0ab;
+    }
+  }
+
+  :root[data-tema="clar"]{
+    --bg:#f3f5f8;
+    --bg-raised:#ffffff;
+    --bg-alt:#eaeef3;
+    --line:#d7dde5;
+    --bg-vel:rgba(243,245,248,.94);
+    --pink:#e3186b;
+    --pink-dim:#ad1252;
+    --pink-text:#b4145a;
+    --pink-fons:rgba(227,24,107,.08);
+    --text:#171a1f;
+    --text-dim:#5f6774;
+    --ok:#1f8f4e;
+    --ok-tenue:rgba(31,143,78,.5);
+    --avis:#a76a00;
+    --avis-tenue:rgba(167,106,0,.4);
+    --avis-fons:rgba(245,165,36,.16);
+    --vermell:#c81e3c;
+    --vermell-tenue:rgba(200,30,60,.4);
+    --vermell-fons:rgba(200,30,60,.06);
+    --vermell-suau:#9d1631;
+    --gris-fons:rgba(0,0,0,.05);
+    --cos-fons:rgba(0,0,0,.06);
+    --cos-vora:rgba(0,0,0,.28);
+    --cos-decor:rgba(0,0,0,.03);
+    --cos-decor-vora:rgba(0,0,0,.13);
+    --ull:rgba(0,0,0,.45);
+    --carrega:#1b7ab8;
+    --carrega-rgb:27,122,184;
+    --previst-ara:#9aa3ae;
+    --ombra:rgba(20,30,50,.18);
+    --btn-off:#e6e9ef;
+    --btn-off-text:#98a0ab;
   }
   *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
   html,body{margin:0; padding:0; background:var(--bg); color:var(--text);}
@@ -43,7 +152,7 @@
   /* ---------- Capçalera ---------- */
   .barra{
     position:sticky; top:0; z-index:20;
-    background:rgba(17,20,26,.94); backdrop-filter:blur(8px);
+    background:var(--bg-vel); backdrop-filter:blur(8px);
     border-bottom:1px solid var(--line);
     /* L'app es dibuixa sota la barra d'estat (viewport-fit=cover), però a
        Android env(safe-area-inset-top) sol valdre 0 encara que la barra hi
@@ -68,7 +177,7 @@
     font-size:13px; color:var(--text-dim);
   }
   .sync .punt{width:8px; height:8px; border-radius:50%; background:var(--ok); flex:0 0 auto;}
-  .sync.pendent{color:var(--avis); border-color:rgba(245,165,36,.4);}
+  .sync.pendent{color:var(--avis); border-color:var(--avis-tenue);}
   .sync.pendent .punt{background:var(--avis);}
   .sync.treballant .punt{animation:batec 1s infinite;}
   @keyframes batec{50%{opacity:.25;}}
@@ -77,12 +186,12 @@
 
   /* ---------- Comuns ---------- */
   .card{background:var(--bg-raised); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:12px;}
-  .eyebrow{font-size:12px; letter-spacing:.22em; text-transform:uppercase; color:var(--pink); font-weight:700; margin-bottom:8px;}
+  .eyebrow{font-size:12px; letter-spacing:.22em; text-transform:uppercase; color:var(--pink-text); font-weight:700; margin-bottom:8px;}
   .meta{font-size:14px; color:var(--text-dim);}
   .buit{text-align:center; color:var(--text-dim); padding:26px 10px;}
   .nota{
     font-size:14px; color:var(--text-dim);
-    background:rgba(255,45,120,.07); border-left:3px solid var(--pink-dim);
+    background:var(--pink-fons); border-left:3px solid var(--pink-dim);
     border-radius:8px; padding:10px 12px; margin-bottom:14px;
   }
   .btn{
@@ -91,10 +200,10 @@
   }
   .btn:active{background:var(--pink-dim);}
   .btn.secundari{background:var(--bg-alt); border:1px solid var(--line); color:var(--text);}
-  .btn[disabled]{opacity:.45;}
+  .btn[disabled]{background:var(--btn-off); color:var(--btn-off-text); opacity:1;}
   /* Un enllaç amb cara de botó: els enllaços de text queden massa petits
      per tocar-los amb el dit, i el blau del navegador no es llegeix aquí. */
-  a{color:var(--pink);}
+  a{color:var(--pink-text);}
   a.btn{display:flex; align-items:center; justify-content:center; text-decoration:none;}
   .camp{margin-bottom:12px;}
   .camp label{display:block; font-size:13px; color:var(--text-dim); margin-bottom:5px;}
@@ -118,7 +227,7 @@
     flex:0 0 auto; width:38px; height:38px; border-radius:10px;
     background:var(--bg-alt); border:1px solid var(--line);
     display:flex; align-items:center; justify-content:center;
-    font-weight:800; font-size:15px; color:var(--pink);
+    font-weight:800; font-size:15px; color:var(--pink-text);
   }
   .fila-jug .nom{font-size:18px; font-weight:700;}
 
@@ -153,7 +262,7 @@
   .accio .ic{font-size:30px; flex:0 0 auto;}
   .accio .tit{font-size:18px; font-weight:700;}
   .accio .sub{font-size:13.5px; color:var(--text-dim);}
-  .accio.fet{border-color:rgba(51,192,111,.45);}
+  .accio.fet{border-color:var(--ok-tenue);}
   .accio .fetmarca{margin-left:auto; color:var(--ok); font-size:13px; font-weight:700; flex:0 0 auto;}
 
   /* ---------- Escales amb emoji ---------- */
@@ -196,13 +305,13 @@
      fosca, la silueta amb els colors de sempre gairebé no es veia. Les
      zones que es poden tocar són més clares que el tors i els braços,
      que són només decoració. */
-  svg.cos .decor{fill:rgba(255,255,255,.05); stroke:rgba(255,255,255,.15); stroke-width:1.5;}
-  svg.cos .zona{fill:rgba(255,255,255,.11); stroke:rgba(255,255,255,.32); stroke-width:1.6; cursor:pointer;}
+  svg.cos .decor{fill:var(--cos-decor); stroke:var(--cos-decor-vora); stroke-width:1.5;}
+  svg.cos .zona{fill:var(--cos-fons); stroke:var(--cos-vora); stroke-width:1.6; cursor:pointer;}
   svg.cos .zona[aria-pressed="true"]{fill:var(--pink); stroke:var(--pink);}
   /* Les zones que van a sobre d'una altra, com l'adductor sobre la cuixa:
      es distingeixen per la vora, que si no semblarien una cama a part. */
   svg.cos .zona.sobre{stroke-dasharray:3 2.5;}
-  svg.cos .ull{fill:var(--bg); opacity:.75; pointer-events:none;}
+  svg.cos .ull{fill:var(--ull); opacity:.75; pointer-events:none;}
   .cares{display:flex; gap:8px; margin:0 0 12px;}
   .cares .chip{flex:1;}
   .zona-triada{
@@ -231,7 +340,7 @@
     border-radius:12px; padding:11px 13px; margin-bottom:8px;
     background:var(--bg-raised); border:1px solid var(--line); border-left:4px solid var(--avis);
   }
-  .alerta.vermella{border-left-color:var(--vermell); background:rgba(255,59,92,.08);}
+  .alerta.vermella{border-left-color:var(--vermell); background:var(--vermell-fons);}
   .alerta .qui{font-weight:700;}
   .alerta .que{font-size:14px; color:var(--text-dim);}
   .graella-embolcall{overflow-x:auto; margin:0 -14px; padding:0 14px;}
@@ -257,7 +366,7 @@
      el que és: un estat, no un avís. Abans anava en taronja, el mateix color
      que "mira-t'ho". */
   table.graella td.cel.de-baixa{color:var(--text-dim); opacity:1; font-weight:700;
-                                background:rgba(255,255,255,.05);}
+                                background:var(--gris-fons);}
   table.graella td.cel .punt-mol{display:block; width:5px; height:5px; border-radius:50%; background:var(--avis); margin:1px auto 0;}
   .barra-compliment{height:9px; background:var(--bg-alt); border-radius:999px; overflow:hidden; margin:8px 0 6px;}
   .barra-compliment i{display:block; height:100%; background:var(--ok);}
@@ -298,7 +407,7 @@
     font-weight:700; font-size:12.5px;
     background:var(--bg-raised); border:1px solid var(--line); color:var(--text-dim);
   }
-  table.graella td.variacio.alt{background:rgba(245,165,36,.18); border-color:var(--avis); color:var(--avis);}
+  table.graella td.variacio.alt{background:var(--avis-fons); border-color:var(--avis); color:var(--avis);}
   table.graella td.variacio.normal{color:var(--text);}
   /* Al resum de partits la xifra SÍ que és la informació — són els minuts —
      i no hi ha cap detall a sota on ensenyar-la en tocar-la. */
@@ -321,7 +430,7 @@
     max-width:540px; margin:0 auto;
     background:var(--bg-raised); border:1px solid var(--pink-dim);
     border-radius:14px; padding:12px 38px 12px 14px;
-    box-shadow:0 10px 30px rgba(0,0,0,.55);
+    box-shadow:0 10px 30px var(--ombra);
     font-size:14px; line-height:1.45;
     max-height:45vh; overflow-y:auto;
   }
@@ -330,7 +439,7 @@
     display:block; margin-top:7px; padding-top:7px;
     border-top:1px solid var(--line); color:var(--text);
   }
-  #detall-cel .diu b{color:var(--pink);}
+  #detall-cel .diu b{color:var(--pink-text);}
   #detall-cel .tanca{
     position:absolute; top:6px; right:8px;
     background:none; border:0; color:var(--text-dim);
@@ -381,7 +490,7 @@
     max-width:532px; margin:0 auto;
     background:var(--bg-alt); border:1px solid var(--line); border-left:3px solid var(--ok);
     border-radius:12px; padding:13px 14px; font-size:15px;
-    box-shadow:0 8px 24px rgba(0,0,0,.5);
+    box-shadow:0 8px 24px var(--ombra);
     transition:opacity .2s ease, transform .2s ease;
   }
   #toast.ko{border-left-color:var(--pink);}
@@ -399,7 +508,7 @@
   .dia-fila.partit{border-style:dashed;}
   .dia-fila .qd{grid-column:1/2; grid-row:1/3; font-weight:800; font-size:12px;
                 letter-spacing:.05em; text-transform:uppercase; color:var(--text-dim); line-height:1.3;}
-  .dia-fila.avui .qd{color:var(--pink);}
+  .dia-fila.avui .qd{color:var(--pink-text);}
   .dia-fila .qd small{display:block; font-size:15px; letter-spacing:0; color:var(--text);}
   .dia-fila .que{grid-column:2/3; grid-row:1/2; font-weight:600; font-size:14.5px; min-width:0;}
   .dia-fila .det{grid-column:2/3; grid-row:2/3; min-width:0; color:var(--text-dim);
@@ -412,7 +521,7 @@
   .marca{display:inline-block; font-size:10.5px; font-weight:700; letter-spacing:.06em;
          text-transform:uppercase; border-radius:4px; padding:1px 6px; margin-left:6px;
          vertical-align:1px;}
-  .marca.conf{color:var(--ok); border:1px solid rgba(51,192,111,.45);}
+  .marca.conf{color:var(--ok); border:1px solid var(--ok-tenue);}
   .marca.plan{color:var(--text-dim); border:1px solid var(--line);}
 
   /* ── les alertes agrupades ── */
@@ -420,7 +529,7 @@
             background:var(--bg-raised); border:1px solid var(--line);
             border-left:4px solid var(--avis); border-radius:12px;
             padding:11px 13px; margin-bottom:8px;}
-  .fitxa-al.roja{border-left-color:var(--vermell); background:rgba(255,59,92,.08);}
+  .fitxa-al.roja{border-left-color:var(--vermell); background:var(--vermell-fons);}
   /* Les que no demanen cap decisió avui: de baixa, molèsties que no limiten
      i qui no contesta. Són part de la mateixa llista perquè contesten la
      mateixa pregunta, però no criden. */
@@ -430,10 +539,10 @@
   .estat{font-size:10px; letter-spacing:.09em; text-transform:uppercase; font-weight:700;
          border:1px solid var(--line); border-radius:4px; padding:2px 6px;
          color:var(--text-dim); white-space:nowrap;}
-  .estat.nova{color:var(--vermell); border-color:rgba(255,59,92,.45);}
+  .estat.nova{color:var(--vermell); border-color:var(--vermell-tenue);}
   .senyal{display:inline-block; font-size:12.5px; border:1px solid var(--line);
           border-radius:9px; padding:2px 8px; margin:5px 4px 0 0; color:var(--text);}
-  .senyal.r{color:#ff8fa3; border-color:rgba(255,59,92,.45);}
+  .senyal.r{color:var(--vermell-suau); border-color:var(--vermell-tenue);}
   .qui-ho-te{margin-top:8px; font-size:12px; color:var(--text-dim);}
   .qui-ho-te b{color:var(--ok);}
 
@@ -447,12 +556,12 @@
   .avui .que{font-size:20px; font-weight:700; margin:5px 0 3px; line-height:1.25;}
   .avui .det{font-size:14px; color:var(--text-dim); margin-bottom:13px;}
   .avui .btn{min-height:52px;}
-  .avui.fet{border-color:rgba(51,192,111,.4);}
+  .avui.fet{border-color:var(--ok-tenue);}
   .avui.fet .que{color:var(--ok);}
   .avui.calma .que{color:var(--text-dim);}
   /* L'altra cosa que pot voler fer, sense competir amb el botó. */
   .avui .despres{display:block; width:100%; margin-top:10px; background:transparent;
-                 border:0; color:var(--pink); font-family:inherit; font-size:14.5px;
+                 border:0; color:var(--pink-text); font-family:inherit; font-size:14.5px;
                  font-weight:600; padding:6px 0; text-align:center;}
 
   /* ── el calaix "més": el que es fa de tant en tant ── */
@@ -480,14 +589,18 @@
   .llegenda .mostra{flex:0 0 auto; width:26px; height:26px; border-radius:7px;
                     border:1px solid var(--line); background:var(--bg-alt);
                     position:relative;}
+  /* El punt de la mostra: la regla de sempre només val dins d'una cel·la
+     de la graella, i aquí quedava de mida zero. */
+  .llegenda .punt-mol{display:block; width:6px; height:6px; border-radius:50%;
+                      background:var(--avis);}
 
   .opcio{display:block; width:100%; text-align:left; border:1px solid var(--line);
          border-radius:11px; background:var(--bg-alt); color:var(--text);
          padding:10px 12px; margin-bottom:8px; font:inherit;}
-  .opcio.triada{border-color:var(--pink); background:rgba(255,45,120,.10);}
+  .opcio.triada{border-color:var(--pink); background:var(--pink-fons);}
   .opcio .t{font-weight:700; font-size:14px; display:flex; justify-content:space-between;
             align-items:center; gap:8px;}
-  .opcio .t .tic{color:var(--pink); font-size:15px;}
+  .opcio .t .tic{color:var(--pink-text); font-size:15px;}
   .opcio .d{font-size:12px; color:var(--text-dim); margin-top:3px; line-height:1.45;}
 
   .duo{display:flex; gap:10px;}
@@ -496,7 +609,7 @@
   .duo .xifra{font-size:25px; font-weight:800; line-height:1.1; font-variant-numeric:tabular-nums;}
   .duo .et{color:var(--text-dim); font-size:11.5px; margin-top:2px;}
 
-  .avis-setm{border-left:3px solid var(--avis); background:rgba(245,165,36,.07);
+  .avis-setm{border-left:3px solid var(--avis); background:var(--avis-fons);
              border-radius:0 10px 10px 0; padding:10px 12px; margin-top:11px; font-size:13.5px;}
   .avis-setm b{color:var(--avis);}
 
@@ -527,7 +640,7 @@
   .xip-ex{background:var(--bg-alt); color:var(--text); border:1px solid var(--line);
           border-radius:999px; padding:7px 12px; font-size:13.5px; min-height:36px;}
   .xip-ex .pes{color:var(--text-dim); font-size:11.5px; margin-left:5px;}
-  .mes-link{background:transparent; border:0; color:var(--pink); font-size:13.5px;
+  .mes-link{background:transparent; border:0; color:var(--pink-text); font-size:13.5px;
             font-weight:600; padding:8px 0 0;}
 
   /* Les setmanes, amb les dues barres: el previst i el que han dit elles. */
@@ -575,7 +688,7 @@
     <input id="codi" class="pin-camp" type="text" placeholder="codi" aria-label="El teu codi"
            autocomplete="off" autocorrect="off" spellcheck="false"
            autocapitalize="none">
-    <p class="error meta" id="codi-error" style="color:var(--pink); text-align:center; min-height:20px"></p>
+    <p class="error meta" id="codi-error" style="color:var(--pink-text); text-align:center; min-height:20px"></p>
     <button class="btn" type="submit" id="codi-entra">Entrar</button>
   </form>
 
@@ -594,6 +707,7 @@
   <div class="barra">
     <button class="btn-icona amagat" id="enrere" aria-label="Enrere">←</button>
     <h1 id="titol">Rendiment</h1>
+    <button class="btn-icona" id="tema" aria-label="Canviar el fons">&#9680;</button>
     <button class="sync" id="estat-sync"><span class="punt"></span><span id="estat-sync-text">Sincronitzat</span></button>
   </div>
   <main id="contingut"></main>
