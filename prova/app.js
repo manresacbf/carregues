@@ -57,7 +57,9 @@
   const FASES = [
     { id: 'com', nom: 'Competitiu',  color: 'var(--pink)' },
     { id: 'tac', nom: 'Tàctic',      color: '#7a6cff' },
-    { id: 'tec', nom: 'Tècnic',      color: '#39a0d8' },
+    // Verd blavós i no blau: el blau ja és el color de la càrrega, i a la
+    // banda dels minuts hi quedaven dues coses del mateix color.
+    { id: 'tec', nom: 'Tècnic',      color: '#2fb6a0' },
     { id: 'fis', nom: 'Físic',       color: 'var(--avis)' },
     { id: 'esc', nom: 'Escalfament', color: '#4d5a7a' },
     { id: 'rec', nom: 'Recuperació', color: '#596074' }
@@ -81,23 +83,46 @@
 
   const MITJANA_PREVIA = 1050;
 
+  /* Som divendres 4: dilluns i dimecres ja estan confirmats, avui encara no.
+     Abans "avui" era dilluns i la graella ensenyava dimecres i divendres ja
+     fets, cosa que amb el bloc d'avui a dalt de tot quedava a la vista. */
   const SETMANA = [
-    { dia: 'dl', num: 30, llarg: 'Dilluns 30 de novembre', avui: true, estat: 'previst',
+    { dia: 'dl', num: 30, llarg: 'Dilluns 30 de novembre', estat: 'fet',
       tasques: copia(ULTIM) },
     { dia: 'dm', num: 1, llarg: 'Dimarts 1 de desembre', estat: 'cap', tasques: [] },
-    { dia: 'dc', num: 2, llarg: 'Dimecres 2 de desembre', estat: 'previst', tasques: [
+    { dia: 'dc', num: 2, llarg: 'Dimecres 2 de desembre', estat: 'fet', tasques: [
       { id: 'esc', min: 10 }, { id: 'tir', min: 12 }, { id: '3x3', min: 15 },
       { id: 'tra', min: 13 }, { id: '5x5', min: 18 }, { id: 'cal', min: 7 }] },
     { dia: 'dj', num: 3, llarg: 'Dijous 3 de desembre', estat: 'cap', tasques: [] },
-    { dia: 'dv', num: 4, llarg: 'Divendres 4 de desembre', estat: 'previst', tasques: [
+    { dia: 'dv', num: 4, llarg: 'Divendres 4 de desembre', avui: true, estat: 'previst', tasques: [
       { id: 'esc', min: 10 }, { id: '3x3', min: 15 }, { id: '2x2', min: 14 },
       { id: '5x5', min: 28 }, { id: 'cal', min: 7 }] },
     { dia: 'ds', num: 5, llarg: 'Dissabte 5 de desembre', estat: 'partit', tasques: [] },
     { dia: 'dg', num: 6, llarg: 'Diumenge 6 de desembre', estat: 'cap', tasques: [] }
   ];
 
+  /** El dia que és avui. Abans sempre era SETMANA[0]. */
+  function indexAvui() {
+    for (let i = 0; i < SETMANA.length; i++) if (SETMANA[i].avui) return i;
+    return 0;
+  }
+
+  /** L'últim entrenament confirmat abans d'avui: "dimecres", "dilluns"...
+      Abans el botó de repetir deia sempre "com el de divendres". */
+  function diaDeLUltim() {
+    const noms = { dl: 'de dilluns', dm: 'de dimarts', dc: 'de dimecres', dj: 'de dijous',
+                   dv: 'de divendres', ds: 'de dissabte', dg: 'de diumenge' };
+    for (let i = indexAvui() - 1; i >= 0; i--) {
+      if (SETMANA[i].estat === 'fet') return noms[SETMANA[i].dia];
+    }
+    return 'de l’últim dia';
+  }
+
   let iDia = 0;
   let vista = 'panell';
+  /* D'on s'ha entrat al dia: ara s'hi pot arribar des del botó d'avui i no
+     només des del planificador, i la fletxa de tornar ha de saber-ho. */
+  let vineDe = 'setmana';
   let totLlista = false;
   let assistents = 13;
 
@@ -114,7 +139,9 @@
 
   function avisa(text) {
     const t = $('#toast');
-    t.textContent = text;
+    // innerHTML i no textContent: els avisos porten entitats (&middot;, accents)
+    // i amb textContent sortien escrites tal qual a la pantalla.
+    t.innerHTML = text;
     t.classList.remove('amagat');
     clearTimeout(avisa._id);
     avisa._id = setTimeout(() => t.classList.add('amagat'), 2600);
@@ -137,16 +164,34 @@
 
   /* Les alertes, com quedarien amb la proposta: una fitxa per jugadora amb
      tot el que li passa resumit, l'estat, i qui se n'ocupa. */
+  /* Una sola llista. Abans n'hi havia quatre al panell -- alertes, de baixa,
+     molèsties de la setmana i qui falta -- i totes contestaven la mateixa
+     pregunta: qui no està bé. La mateixa jugadora podia sortir a tres, i
+     l'entrenador acabava fent la fusió al cap.
+
+     nivell: 'roja' demana una decisió avui; 'taronja' es mira quan obres
+     l'app; 'calma' no demana res (de baixa, molèstia que no limita, qui no
+     contesta), però és part de la mateixa llista perquè és la mateixa
+     pregunta. */
   const ALERTES = [
-    { qui: 'Núria Ferrer', roja: true, dies: 5, estat: 'nova', senyals: [
+    { qui: 'Núria Ferrer', nivell: 'roja', marca: 'Nova &middot; 5 dies', nova: true, senyals: [
       { fort: true, text: 'Espatlla dreta &middot; 3 dies &middot; la limita &middot; fins a 3/10' }] },
-    { qui: 'Lea Pujol', roja: true, dies: 2, estat: 'marxa',
-      fet: 'Avisada la fisio', per: 'Miki', quan: 'dissabte 21', senyals: [
+    { qui: 'Lea Pujol', nivell: 'roja', marca: 'En marxa', nova: false,
+      nota: 'Avisada la fisio per <b>Miki</b> &middot; dissabte 21', senyals: [
       { fort: true, text: 'Bessó dret &middot; 2 dies &middot; la limita &middot; fins a 7/10' },
       { fort: false, text: 'Arriba cansada &middot; 4 i 5' }] },
-    { qui: 'Martina Pons', roja: false, dies: 3, estat: 'nova', senyals: [
-      { fort: false, text: 'Salt de càrrega &middot; &times;1,6' }] }
+    { qui: 'Martina Pons', nivell: 'taronja', marca: 'Nova &middot; 3 dies', nova: true, senyals: [
+      { fort: false, text: 'Salt de càrrega &middot; &times;1,6' }] },
+    { qui: 'Aina Torras', nivell: 'calma', marca: 'De baixa', nova: false,
+      nota: 'Ho va dir ella el 23/11 &middot; fa 8 dies', senyals: [
+      { fort: false, text: 'Lesió &middot; turmell dret' }] },
+    { qui: 'Alba Roca', nivell: 'calma', marca: 'Per mirar', nova: false, senyals: [
+      { fort: false, text: 'Genoll esquerre &middot; 2/10 &middot; pot entrenar' }] },
+    { qui: 'Nina Clotet', nivell: 'calma', marca: 'Per mirar', nova: false, senyals: [
+      { fort: false, text: 'No contesta des del 23/11 &middot; 3 dies d&rsquo;entrenament' }] }
   ];
+
+  const RANG = { roja: 0, taronja: 1, calma: 2 };
 
   const OPCIONS = [
     { id: 'fisio', nom: 'Avisar la fisio', fet: 'Avisada la fisio',
@@ -162,13 +207,17 @@
   let iAlerta = 0;
   let opcioTriada = '';
 
+  /* Dilluns i dimecres tenen dades; divendres és avui i encara no s'ha
+     confirmat. Nina Clotet no té cap cel·la: és la que no contesta, i per
+     això surt a la llista de dalt amb nom i cognom. Si no, seria invisible. */
   const JUGADORES = [
-    { n: 'Núria Ferrer', d: '7',  c: [620, null, 540, null, 480, null, null], mol: [1, 0, 1, 0, 1, 0, 0] },
-    { n: 'Lea Pujol',    d: '9',  c: [700, null, 660, null, null, null, null], mol: [0, 0, 1, 0, 0, 0, 0] },
-    { n: 'Martina Pons', d: '4',  c: [780, null, 720, null, 690, null, null], mol: [0, 0, 0, 0, 0, 0, 0] },
-    { n: 'Alba Roca',    d: '11', c: [540, null, 500, null, 470, null, null], mol: [0, 0, 0, 0, 0, 0, 0] },
+    { n: 'Núria Ferrer', d: '7',  c: [620, null, 540, null, null, null, null], mol: [1, 0, 1, 0, 0, 0, 0], avui: 470 },
+    { n: 'Lea Pujol',    d: '9',  c: [700, null, 660, null, null, null, null], mol: [0, 0, 1, 0, 0, 0, 0], avui: 490 },
+    { n: 'Martina Pons', d: '4',  c: [780, null, 720, null, null, null, null], mol: [0, 0, 0, 0, 0, 0, 0], avui: 666 },
+    { n: 'Alba Roca',    d: '11', c: [540, null, 500, null, null, null, null], mol: [0, 0, 1, 0, 0, 0, 0], avui: 592 },
+    { n: 'Jana Vidal',   d: '12', c: [600, null, 570, null, null, null, null], mol: [0, 0, 0, 0, 0, 0, 0], avui: 296 },
     { n: 'Aina Torras',  d: '5',  baixa: true },
-    { n: 'Nina Clotet',  d: '8',  c: [430, null, 410, null, 400, null, null], mol: [0, 0, 0, 0, 0, 0, 0] }
+    { n: 'Nina Clotet',  d: '8',  c: [null, null, null, null, null, null, null], mol: [0, 0, 0, 0, 0, 0, 0], avui: null }
   ];
 
   function alPanell() {
@@ -179,85 +228,140 @@
     window.scrollTo(0, 0);
   }
 
+  /** Una targeta de la llista. Serveix per al panell i per a la pantalla
+      de l'alerta, perquè diguin exactament el mateix. */
+  function targetaUllada(a, i) {
+    return '<button type="button" class="fitxa-al' +
+        (a.nivell === 'roja' ? ' roja' : (a.nivell === 'calma' ? ' calma' : '')) +
+        '" data-alerta="' + i + '">' +
+      '<span class="dalt"><span class="qui">' + esc(a.qui) + '</span>' +
+        '<span class="estat' + (a.nova ? ' nova' : '') + '">' + a.marca + '</span></span>' +
+      '<span style="display:block">' +
+        a.senyals.map((s) => '<span class="senyal' + (s.fort ? ' r' : '') + '">' +
+          s.text + '</span>').join('') +
+      '</span>' +
+      (a.nota ? '<span class="qui-ho-te">' + a.nota + '</span>' : '') +
+    '</button>';
+  }
+
+  /* El bloc de dalt de tot: què toca avui i un sol botó. */
+  function blocAvui() {
+    const d = SETMANA[indexAvui()];
+    const t = totalsDe(d.tasques);
+    const fet = d.estat === 'fet';
+    return '<div class="avui' + (fet ? ' fet' : '') + '">' +
+      '<div class="qd">' + esc(d.llarg) + '</div>' +
+      (fet
+        ? '<div class="que">Sessi&oacute; confirmada</div>' +
+          '<div class="det">' + d.tasques.length + ' exercicis &middot; ' + t.min +
+            ' min &middot; c&agrave;rrega ' + mil(t.car) + '</div>' +
+          '<button type="button" class="btn secundari" id="avui-boto">Veure com ha anat</button>'
+        : '<div class="que">Avui toca entrenar</div>' +
+          '<div class="det">Tens ' + d.tasques.length + ' exercicis previstos. En acabar, ' +
+            'confirma el que heu fet de deb&ograve;.</div>' +
+          '<button type="button" class="btn" id="avui-boto">Confirmar la sessi&oacute; d&rsquo;avui</button>') +
+    '</div>';
+  }
+
   function pintaPanell() {
     const dies = ['dl', 'dm', 'dc', 'dj', 'dv', 'ds', 'dg'];
     const nums = [30, 1, 2, 3, 4, 5, 6];
     const entreno = [0, 2, 4];
     const max = 800;
 
-    const alertes = ALERTES.map((a, i) =>
-      '<button type="button" class="fitxa-al' + (a.roja ? ' roja' : '') +
-          '" data-alerta="' + i + '">' +
-        '<span class="dalt"><span class="qui">' + esc(a.qui) + '</span>' +
-          '<span class="estat' + (a.estat === 'nova' ? ' nova' : '') + '">' +
-            (a.estat === 'nova'
-              ? 'Nova &middot; ' + a.dies + (a.dies === 1 ? ' dia' : ' dies')
-              : 'En marxa') +
-          '</span></span>' +
-        '<span style="display:block">' +
-          a.senyals.map((s) => '<span class="senyal' + (s.fort ? ' r' : '') + '">' +
-            s.text + '</span>').join('') +
-        '</span>' +
-        (a.estat === 'marxa'
-          ? '<span class="qui-ho-te">' + esc(a.fet) + ' per <b>' + esc(a.per) + '</b> &middot; ' +
-            esc(a.quan) + '</span>'
-          : '') +
-      '</button>').join('');
+    /* Primer les que demanen una decisió avui i, dins de cada nivell, les
+       que encara no té ningú. */
+    const ordenades = ALERTES.map((a, i) => ({ a: a, i: i }))
+      .sort((x, y) => (RANG[x.a.nivell] * 2 + (x.a.nova ? 0 : 1)) -
+                      (RANG[y.a.nivell] * 2 + (y.a.nova ? 0 : 1)));
+    const alertes = ordenades.map((o) => targetaUllada(o.a, o.i)).join('');
 
     const files = JUGADORES.map((j) =>
       '<tr><td class="nom"><b>' + j.d + '</b> ' + esc(j.n) + '</td>' +
       dies.map((d, i) => {
-        if (j.baixa) return '<td class="cel de-baixa">' + (i <= 4 ? '&#10010;' : '') + '</td>';
-        const v = j.c[i];
-        if (v === null || v === undefined) return '<td class="cel buida">&ndash;</td>';
-        const p = 0.14 + (v / max) * 0.66;
-        return '<td class="cel plena" style="background:rgba(255,45,120,' + p.toFixed(2) + ')">' +
+        if (j.baixa) return '<td class="cel de-baixa">' + (i <= 4 ? '&middot;' : '') + '</td>';
+        // El dia d'avui no té res fins que l'entrenador confirma la sessió.
+        const v = (i === indexAvui())
+          ? (SETMANA[i].estat === 'fet' ? j.avui : null)
+          : j.c[i];
+        // Buida vol dir "no ha contestat". No cal cap símbol: la jugadora
+        // que no contesta ja surt a la llista de dalt amb el seu nom.
+        if (v === null || v === undefined) return '<td class="cel buida"></td>';
+        const p = 0.16 + (v / max) * 0.64;
+        return '<td class="cel plena" style="background:rgba(79,176,232,' + p.toFixed(2) + ')">' +
           (j.mol[i] ? '<span class="punt-mol"></span>' : '') + '</td>';
       }).join('') + '</tr>').join('');
 
     $('#contingut').innerHTML =
-      '<div style="display:flex; align-items:center; gap:8px; margin-bottom:10px">' +
-        '<button type="button" class="chip">&larr;</button>' +
-        '<span class="meta" style="flex:1; text-align:center">Setmana del 30/11</span>' +
-        '<button type="button" class="chip">&rarr;</button>' +
-      '</div>' +
-      '<p class="meta" style="text-align:center; margin:0 0 12px">Miki &middot; U17</p>' +
+      '<p class="meta" style="margin:0 0 12px">Miki &middot; U17</p>' +
 
-      '<div class="card"><div class="eyebrow">Alertes actives</div>' +
+      blocAvui() +
+
+      '<div class="card">' +
+        '<div class="eyebrow">Qui necessita un cop d&rsquo;ull</div>' +
         '<div style="margin-top:10px">' + alertes + '</div>' +
-        '<p class="meta" style="margin:4px 0 0">Toca una alerta per dir qui se n&rsquo;ocupa.</p>' +
+        '<p class="meta" style="margin:4px 0 0">Toca una targeta per dir qui se n&rsquo;ocupa.</p>' +
       '</div>' +
 
-      '<div class="card"><div class="eyebrow">De baixa ara mateix</div>' +
-        '<div style="display:flex; justify-content:space-between; align-items:baseline;' +
-             ' gap:10px; margin-top:10px">' +
-          '<span style="font-weight:600">Aina Torras</span>' +
-          '<span class="meta" style="text-align:right">Lesió &middot; turmell dret<br>' +
-            'des del 23/11 &middot; fa 8 dies</span>' +
-        '</div></div>' +
-
-      '<div class="accions-staff">' +
-        '<button type="button" class="btn secundari">&#127936; Dia de partit</button>' +
-        '<button type="button" class="btn secundari">&#128170; Dia d&rsquo;entrenament</button>' +
-      '</div>' +
-      '<button type="button" class="btn" id="ves-planificar" style="margin-bottom:14px">' +
-        '&#128197; Planificar entrenaments</button>' +
-
-      '<div class="card"><div class="eyebrow">La setmana d&rsquo;un cop d&rsquo;ull</div>' +
+      '<div class="card"><div class="eyebrow">La setmana</div>' +
         '<div class="graella-embolcall" style="margin-top:10px">' +
           '<table class="graella"><thead><tr><th></th>' +
             dies.map((d, i) => '<th' + (entreno.indexOf(i) !== -1 ? ' class="dia-entreno"' : '') +
               '>' + d + '<br>' + nums[i] + '</th>').join('') +
           '</tr></thead><tbody>' + files + '</tbody></table>' +
-        '</div></div>' +
+        '</div>' +
+        // La llegenda es llegeix un cop, no cada dia. Abans eren tres
+        // paràgrafs sempre oberts a sota de la graella.
+        '<details class="plegable" style="margin:12px 0 0">' +
+          '<summary><span class="eyebrow">Qu&egrave; vol dir aix&ograve;</span>' +
+            '<span class="quantes">tres codis</span></summary>' +
+          '<div class="llegenda">' +
+            '<div><span class="mostra" style="background:rgba(79,176,232,.62)"></span>' +
+              'La c&agrave;rrega del dia. Com m&eacute;s enc&egrave;s, m&eacute;s dura ' +
+              'va ser, comparada amb la resta de la graella.</div>' +
+            '<div><span class="mostra" style="background:rgba(79,176,232,.30)">' +
+              '<span class="punt-mol" style="position:absolute; left:50%; bottom:4px; ' +
+              'transform:translateX(-50%)"></span></span>' +
+              'Aquell dia va dir alguna cosa. Toca la cel&middot;la i ho veur&agrave;s.</div>' +
+            '<div><span class="mostra" style="background:rgba(255,255,255,.05)"></span>' +
+              'Era de baixa. Una cel&middot;la del tot buida vol dir que no va contestar.</div>' +
+          '</div>' +
+        '</details>' +
+      '</div>' +
 
       resumSetmanes() +
 
-      '<button type="button" class="btn secundari" id="surt">Sortir de la prova</button>';
+      // El que es fa de tant en tant, fora del camí del que es fa cada dia.
+      '<details class="plegable" style="margin-bottom:14px">' +
+        '<summary><span class="eyebrow">M&eacute;s</span>' +
+          '<span class="quantes">planificar, partit, informes&hellip;</span></summary>' +
+        '<div class="mes-llista">' +
+          '<button type="button" class="enll" id="ves-planificar">' +
+            '<span class="ic">&#128197;</span> Planificar la setmana</button>' +
+          '<button type="button" class="enll" data-encara>' +
+            '<span class="ic">&#127936;</span> Dia de partit</button>' +
+          '<button type="button" class="enll" data-encara>' +
+            '<span class="ic">&#128196;</span> Informes de l&rsquo;equip</button>' +
+          '<div class="mes-setm">' +
+            '<button type="button" class="chip" data-encara>&larr;</button>' +
+            '<span class="meta">Setmana del 30/11</span>' +
+            '<button type="button" class="chip" data-encara>&rarr;</button>' +
+          '</div>' +
+          '<button type="button" class="enll" id="surt">Sortir de la prova</button>' +
+        '</div>' +
+      '</details>';
 
     $$('#contingut [data-alerta]').forEach((b) =>
       b.addEventListener('click', () => obreAlerta(Number(b.getAttribute('data-alerta')))));
+    $('#avui-boto').addEventListener('click', () => {
+      iDia = indexAvui();
+      vineDe = 'panell';
+      if (SETMANA[iDia].estat === 'fet') pintaComHaAnat();
+      else obreDia(iDia);
+    });
     $('#ves-planificar').addEventListener('click', aLaSetmana);
+    $$('#contingut [data-encara]').forEach((b) => b.addEventListener('click', () =>
+      avisa('A la prova nom&eacute;s hi ha el que &eacute;s nou')));
     $('#surt').addEventListener('click', () => {
       $('#vista-app').classList.add('amagat');
       $('#vista-qui').classList.remove('amagat');
@@ -289,7 +393,9 @@
 
     $('#contingut').innerHTML =
       '<div class="card">' +
-        '<div style="border-left:4px solid ' + (a.roja ? 'var(--vermell)' : 'var(--avis)') +
+        '<div style="border-left:4px solid ' +
+          (a.nivell === 'roja' ? 'var(--vermell)'
+            : (a.nivell === 'calma' ? 'var(--line)' : 'var(--avis)')) +
           '; padding-left:11px">' +
           '<div style="font-weight:700; font-size:16px">' + esc(a.qui) + '</div>' +
           a.senyals.map((s) => '<span class="senyal' + (s.fort ? ' r' : '') + '">' +
@@ -318,10 +424,9 @@
 
     $('#envia-alerta').addEventListener('click', () => {
       const o = OPCIONS.filter((x) => x.id === opcioTriada)[0];
-      a.estat = 'marxa';
-      a.fet = o.fet;
-      a.per = 'Miki';
-      a.quan = 'avui';
+      a.marca = 'En marxa';
+      a.nova = false;
+      a.nota = esc(o.fet) + ' per <b>Miki</b> &middot; avui';
       avisa('Enviat &middot; ' + o.nom);
       alPanell();
     });
@@ -341,10 +446,10 @@
         '<span class="et"' + (w.ara ? ' style="color:var(--pink)"' : '') + '>' + w.et + '</span>' +
         '<span class="dues-barres">' +
           '<span class="pista mini"><span class="ple" style="width:' + ample(w.car) +
-            '%; background:' + (w.ara ? 'var(--pink)' : 'var(--text-dim)') + '"></span></span>' +
+            '%; background:' + (w.ara ? '#c7ccd4' : 'var(--text-dim)') + '"></span></span>' +
           '<span class="pista mini">' + (w.sentida
             ? '<span class="ple" style="width:' + ample(w.sentida) +
-              '%; background:var(--avis)"></span>'
+              '%; background:var(--carrega)"></span>'
             : '') + '</span>' +
         '</span>' +
         '<span class="nn">' + mil(w.car) +
@@ -384,7 +489,7 @@
           '<span style="width:9px; height:9px; border-radius:2px; background:var(--text-dim)"></span>' +
           'Previst</span>' +
         '<span style="display:inline-flex; align-items:center; gap:5px">' +
-          '<span style="width:9px; height:9px; border-radius:2px; background:var(--avis)"></span>' +
+          '<span style="width:9px; height:9px; border-radius:2px; background:var(--carrega)"></span>' +
           'El que han dit elles</span>' +
       '</p>' +
       '<div>' + barres + '</div>' +
@@ -506,7 +611,10 @@
       '<p class="meta" style="margin:14px 2px 0">Toca un dia per muntar-lo o canviar-lo.</p>';
 
     $$('#contingut [data-dia]').forEach((b) =>
-      b.addEventListener('click', () => obreDia(Number(b.getAttribute('data-dia')))));
+      b.addEventListener('click', () => {
+        vineDe = 'setmana';
+        obreDia(Number(b.getAttribute('data-dia')));
+      }));
   }
 
   /* ═════════ un dia ═════════ */
@@ -550,8 +658,9 @@
 
       '<button type="button" class="repeteix" id="repetir">' +
         '<span class="ic">&#8634;</span>' +
-        '<span><b>Com el de divendres</b>' +
-        '<span>6 exercicis &middot; 75 min &middot; el canvies despr&eacute;s si cal</span></span>' +
+        '<span><b>Com el ' + diaDeLUltim() + '</b>' +
+        '<span>' + ULTIM.length + ' exercicis &middot; ' + totalsDe(ULTIM).min +
+          ' min &middot; el canvies despr&eacute;s si cal</span></span>' +
       '</button>' +
 
       '<div class="card"><div class="eyebrow">Qu&egrave; hi ha previst</div>' +
@@ -646,9 +755,9 @@
         : 'Els ha costat <b>menys del que estava previst</b>.');
 
     const jug = [
-      ['Marta Pons', '+2,6', 'var(--vermell)', 'Ha posat 9 &middot; l&rsquo;equip, 6,4 &middot; arribava amb cansament 4'],
+      ['Martina Pons', '+2,6', 'var(--vermell)', 'Ha posat 9 &middot; l&rsquo;equip, 6,4 &middot; arribava amb cansament 4'],
       ['Alba Roca', '+1,6', 'var(--avis)', 'Ha posat 8 &middot; l&rsquo;equip, 6,4'],
-      ['Nina Clotet', '&minus;2,4', 'var(--text-dim)', 'Ha posat 4 &middot; l&rsquo;equip, 6,4']
+      ['Jana Vidal', '&minus;2,4', 'var(--text-dim)', 'Ha posat 4 &middot; l&rsquo;equip, 6,4']
     ].map((j) =>
       '<div class="jug-fila">' +
         '<span class="nom">' + j[0] + '</span>' +
@@ -675,7 +784,7 @@
             '<span class="n">' + coma(prev.toFixed(1)) + '</span></div>' +
           '<div class="barra-fila"><span class="et">L&rsquo;equip ha dit</span>' +
             '<span class="pista"><span class="ple" style="width:' + (real / 10 * 100) +
-              '%; background:var(--avis)"></span></span>' +
+              '%; background:var(--carrega)"></span></span>' +
             '<span class="n">' + coma(real.toFixed(1)) + '</span></div>' +
         '</div>' +
         '<p class="meta" style="margin:4px 0 0">' + veredicte + '</p>' +
@@ -690,9 +799,10 @@
           'un diagn&ograve;stic, &eacute;s un motiu per preguntar.</p>' +
       '</div>' +
 
-      '<button type="button" class="btn secundari" id="torna">Tornar a la setmana</button>';
+      '<button type="button" class="btn secundari" id="torna">' +
+        (vineDe === 'panell' ? 'Tornar al panell' : 'Tornar a la setmana') + '</button>';
 
-    $('#torna').addEventListener('click', aLaSetmana);
+    $('#torna').addEventListener('click', vineDe === 'panell' ? alPanell : aLaSetmana);
     window.scrollTo(0, 0);
   }
 
@@ -705,6 +815,7 @@
      paraula. */
   $('#enrere').addEventListener('click', () => {
     if (vista === 'setmana' || vista === 'alerta') alPanell();
+    else if (vista === 'dia' && vineDe === 'panell') alPanell();
     else aLaSetmana();
   });
   $('#versio').textContent = 'prova';
