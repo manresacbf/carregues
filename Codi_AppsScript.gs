@@ -720,6 +720,10 @@ function entrar_(codi) {
 
 /** L'usuari de l'staff que te aquest codi, o null. */
 function usuariPerCodi_(codi) {
+  /* Un codi buit no es de ningu. Sense aquesta linia, amb el pin_staff
+     buit (o una fila d'Usuaris sense pin) una peticio sense codi entrava
+     com a director i veia les dades de salut de tot el club. */
+  if (!clauCodi_(codi)) return null;
   var trobat = null;
   var usuaris = [];
   try { usuaris = files_('usuaris'); } catch (err) { usuaris = []; }

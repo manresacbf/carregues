@@ -1,7 +1,10 @@
 /* Puja el número de VERSIO cada cop que publiquis canvis: això fa que els
    mòbils esborrin la còpia antiga i es quedin només amb la nova. */
-const VERSIO = 'v48';
-const CACHE = 'rendiment-mcbf-' + VERSIO;
+const VERSIO = 'v49';
+/* Les caches son de tot el domini (manresacbf.github.io), i l'app de
+   promocio hi te les seves. Nomes s'esborren les d'aquesta app. */
+const PREFIX = 'rendiment-mcbf-';
+const CACHE = PREFIX + VERSIO;
 
 // L'app sencera es precarrega: al vestidor sovint no hi ha cobertura i el
 // formulari s'ha de poder omplir igualment.
@@ -17,7 +20,7 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith(PREFIX) && k !== CACHE).map((k) => caches.delete(k))))
   );
   self.clients.claim();
 });
