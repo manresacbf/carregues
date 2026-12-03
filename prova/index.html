@@ -708,6 +708,17 @@
   .nota-peu{color:var(--text-dim); font-size:12.5px; line-height:1.55;
             border-top:1px solid var(--line); margin-top:12px; padding-top:12px;}
 </style>
+<script>
+  /* Abans que es pinti res. Si l'entrenador ha triat un fons diferent del
+     que diu el seu telèfon, s'ha d'aplicar ARA: si s'espera a app.js, que
+     corre al final del body, la pantalla d'entrada surt un instant amb el
+     color del sistema i després canvia. Quan no ha triat res no fa res, i
+     el @media de dalt ja ho resol sense JavaScript. */
+  try {
+    var t = localStorage.getItem('prova-tema');
+    if (t) document.documentElement.setAttribute('data-tema', t);
+  } catch (e) { /* mode privat: es queda amb el que digui el mòbil */ }
+</script>
 </head>
 <body>
 <div class="avis-prova">Prova &middot; no es connecta amb el full i les dades s&oacute;n inventades</div>
