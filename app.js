@@ -72,7 +72,7 @@ const DIES_CURT = ['dl', 'dm', 'dc', 'dj', 'dv', 'ds', 'dg'];
 /* La versio que s'esta executant. Ha de coincidir amb VERSIO del
    service-worker.js: es l'unica manera de saber, des del telefon, si l'app
    ja s'ha refrescat. */
-const VERSIO_APP = 'v49';
+const VERSIO_APP = 'v50';
 
 const CLAUS = {
   sessio: 'carregues.sessio',
@@ -96,6 +96,7 @@ let pendents = [];
 let sincronitzant = false;
 let idReintent;
 let equipTriat = '';           // equip triat a les pantalles de l'entrenador
+let equipDespres = '';         // de quin equip és la sessió que està contestant
 
 /* ─────────────────────────────────────────────────────────────────────
    3. UTILITATS
@@ -264,15 +265,36 @@ function guardaPendents() { guarda(CLAUS.pendents, pendents); }
 /** Un registre per dia i moment també aquí: el mòbil ha de veure el mateix
     que acabarà havent-hi al full. */
 function desaLocal(reg) {
-  const i = meus.findIndex((r) => r.data === reg.data && r.moment === reg.moment);
+  /* La clau ha de ser la mateixa que la del full: a 'despres' hi entra
+     l'equip. Sense això, la segona sessió del dia d'una jugadora que dobla
+     s'escrivia bé al full però al mòbil trepitjava la primera, i el seu
+     resum li ensenyava la meitat de la càrrega. */
+  const i = meus.findIndex((r) => r.data === reg.data && r.moment === reg.moment &&
+    (reg.moment !== 'despres' || (r.equip || '') === (reg.equip || '')));
   if (i === -1) meus.push(reg); else meus[i] = reg;
   // El resum només mira les últimes setmanes: no cal arrossegar-ho tot.
   meus = meus.filter((r) => r.data >= sumaDies(avuiISO(), -400));
   guardaMeus();
 }
 
-function registreDe(data, moment) {
-  return meus.filter((r) => r.data === data && r.moment === moment)[0] || null;
+/* Els equips de la jugadora. Gairebé totes en tenen un; les que doblen, dos.
+   Surt del mateix text que hi ha al full ("U16, U18"), partit igual que el
+   parteix el full: així no cal tornar a entrar per veure-ho. */
+function equipsDeLaJugadora() {
+  return String((jo && jo.equip) || '').split(',')
+    .map((e) => e.trim()).filter((e) => e);
+}
+
+/* El registre d'un dia. A 'despres' hi compta l'equip: qui dobla pot haver
+   entrenat dos cops el mateix dia i cada sessió és una resposta.
+
+   Si es demana un equip i no n'hi ha cap fila, val una fila sense equip:
+   és una resposta d'abans que l'app preguntés de quin equip era. */
+function registreDe(data, moment, equip) {
+  const seus = meus.filter((r) => r.data === data && r.moment === moment);
+  if (!equip) return seus[0] || null;
+  return seus.filter((r) => r.equip === equip)[0] ||
+         seus.filter((r) => !r.equip)[0] || null;
 }
 
 function encua(reg) {
@@ -459,6 +481,7 @@ function codiCaducat() {
 function surtDeTot() {
   sessio = { codi: '', tipus: '', jugadora: null, usuari: null, tipus_sessio: [], trams: [] };
   jo = null;
+  equipDespres = '';
   meus = [];
   panell = null;
   equipPanell = '';
@@ -550,6 +573,19 @@ function pintaInici() {
   const avui = avuiISO();
   const fet = (moment) => !!registreDe(avui, moment);
 
+  /* Qui dobla té una sessió per equip, i la rajola ha de dir quina li falta.
+     Marcar-la de "fet" havent contestat només una de les dues li faria
+     pensar que ja ho té tot enviat. */
+  const seus = equipsDeLaJugadora();
+  const enviats = seus.filter((e) => !!registreDe(avui, 'despres', e));
+  const totsEnviats = seus.length > 1 && enviats.length === seus.length;
+  const subDespres = (seus.length < 2 || !enviats.length)
+    ? 'Com ha anat la sessió?'
+    : (totsEnviats
+        ? enviats.join(' i ') + ': enviats'
+        : enviats.join(', ') + ' enviat · falta ' +
+          seus.filter((e) => enviats.indexOf(e) === -1).join(', '));
+
   const rajola = (hash, ic, tit, sub, jaFet) =>
     '<button type="button" class="accio' + (jaFet ? ' fet' : '') + '" data-ves="' + hash + '">' +
       '<span class="ic">' + ic + '</span>' +
@@ -564,7 +600,8 @@ function pintaInici() {
     targetaBaixa() +
 
     rajola('#/abans', '🌅', 'Abans de l\'entrenament', 'Com arribes avui?', fet('abans')) +
-    rajola('#/despres', '🌙', 'Després de l\'entrenament', 'Com ha anat la sessió?', fet('despres')) +
+    rajola('#/despres', '🌙', 'Després de l\'entrenament', subDespres,
+           seus.length > 1 ? totsEnviats : fet('despres')) +
     rajola('#/partit', '🏀', 'Dia de partit', 'Com ha anat el partit?', fet('partit')) +
     rajola('#/resum', '📈', 'El meu resum', 'La teva setmana i la teva càrrega', false) +
     (laMevaBaixa()
@@ -1070,22 +1107,73 @@ function blocTipusSessio(triat) {
     '</div></div>';
 }
 
+/* Amb quin equip ha entrenat. Només el veuen les que doblen: per a la resta
+   l'app ja ho sap i no té sentit fer-les triar res.
+
+   Hi és perquè la seva resposta s'ha de poder comparar amb la sessió que va
+   muntar aquell entrenador. Si dilluns entrena amb el U16 i dimarts amb el
+   U18, sense això les dues respostes es compararien amb el pla del seu equip
+   de sempre i la del dimarts sortiria sempre descol·locada.
+
+   Sota cada equip hi diu si ja l'ha enviat: així veu d'un cop d'ull què li
+   falta, i pot entrar a corregir la que vulgui sense pensar-hi. */
+function blocEquipSessio(dia) {
+  const seus = equipsDeLaJugadora();
+  if (seus.length < 2) return '';
+  return '<div class="pregunta"><div class="q">Amb quin equip has entrenat?</div>' +
+    '<div class="tipus-sessio" id="equip-sessio">' +
+      seus.map((e) => {
+        const ja = meus.filter((r) => r.data === dia && r.moment === 'despres' &&
+                                      r.equip === e)[0];
+        return '<button type="button" class="tipus" data-valor="' + esc(e) + '"' +
+          ' aria-pressed="' + (e === equipDespres) + '">' +
+            '<span class="nom">' + esc(e) + '</span>' +
+            '<span class="min">' + (ja ? '&#10003; enviat' : 'pendent') + '</span>' +
+          '</button>';
+      }).join('') +
+    '</div></div>';
+}
+
 function pintaDespres() {
   $('#titol').textContent = 'Després';
   const dia = diaTriat();
-  const previ = registreDe(dia, 'despres');
+  const seus = equipsDeLaJugadora();
+
+  /* Qui té un sol equip no tria: s'apunta sol. Qui en té dos ha de dir-ho
+     abans de res, i fins que no ho digui no se li ensenya la resta: una
+     pregunta de cada, que és com s'omple bé un formulari al mòbil. */
+  if (seus.length === 1) equipDespres = seus[0];
+  else if (equipDespres && seus.indexOf(equipDespres) === -1) equipDespres = '';
+
+  const previ = registreDe(dia, 'despres', equipDespres);
+  const faltaEquip = seus.length > 1 && !equipDespres;
 
   $('#contingut').innerHTML =
     blocDia() +
     '<div class="card">' +
-      blocTipusSessio(previ ? previ.tipus_sessio : '') +
-      blocEscala('duresa', 'Com de dura ha estat?', ESC_DURESA) +
+      blocEquipSessio(dia) +
+      (faltaEquip
+        ? '<p class="meta" style="margin:4px 0 0">Tria l&rsquo;equip i et preguntem ' +
+          'com ha anat la sessi&oacute;.</p>'
+        : blocTipusSessio(previ ? previ.tipus_sessio : '') +
+          blocEscala('duresa', 'Com de dura ha estat?', ESC_DURESA)) +
     '</div>' +
-    blocComentari('Vols afegir alguna cosa? (opcional)') +
-    '<button class="btn" id="desa">' + (previ ? 'Actualitzar' : 'Enviar') + '</button>' +
-    (previ ? avisPrevi(dia) : '');
+    (faltaEquip ? '' :
+      blocComentari('Vols afegir alguna cosa? (opcional)') +
+      '<button class="btn" id="desa">' + (previ ? 'Actualitzar' : 'Enviar') + '</button>' +
+      (previ ? avisPrevi(dia) : ''));
 
   enganxaDia(pintaDespres);
+
+  // Canviar d'equip canvia la resposta que s'està mirant: cal tornar-ho a
+  // pintar per carregar la que ja hi hagués d'aquell equip.
+  $$('#equip-sessio button').forEach((b) => b.addEventListener('click', () => {
+    const e = b.getAttribute('data-valor');
+    equipDespres = (equipDespres === e) ? '' : e;
+    pintaDespres();
+  }));
+
+  if (faltaEquip) return;
 
   enganxaUnicaTria('#tipus-sessio');
   enganxaUnicaTria('[data-escala="duresa"]');
@@ -1109,9 +1197,12 @@ function pintaDespres() {
       tipus_sessio: botoTipus.getAttribute('data-valor'),
       minuts: minuts,
       carrega: duresa * minuts,            // el bo el calcula el full
+      // Buit si té un sol equip: el full hi posa el seu.
+      equip: equipDespres,
       comentari: $('#comentari').value.trim(),
       timestamp: new Date().toISOString()
     });
+    equipDespres = '';
     avisa('Rebut. Descansa!');
     ves('#/inici');
   });
@@ -2586,10 +2677,20 @@ function obreDetallCella(td, visibles) {
   const d = j ? j.dies.filter((x) => x.data === td.getAttribute('data-dia'))[0] : null;
   if (!d) return;
   const trossos = [esc(j.nom) + ' · ' + esc(diaCurt(d.data)) + ' ' + esc(formatDia(d.data))];
+  const ses = d.sessions || [];
   if (d.carrega !== null && d.carrega !== undefined) {
     trossos.push('càrrega <b>' + Math.round(d.carrega) + '</b>' +
       (d.tipus_sessio ? ' · ' + esc(d.tipus_sessio) : '') +
       (d.te_partit ? ' · partit ' + Math.round(d.carrega_partit || 0) : ''));
+    /* Si aquell dia va entrenar dos cops, un amb cada equip, cal dir de qui
+       és cada sessió. Sense això, l'entrenador del U16 veu una càrrega alta
+       un dimarts que ell no entrena i no pot saber d'on surt. */
+    if (ses.length > 1) {
+      trossos.push(ses.map((x) =>
+        (x.equip ? esc(x.equip) : 'sense equip') + ' ' + Math.round(x.carrega) +
+        ' (' + x.minuts + ' min, duresa ' + String(x.duresa).replace('.', ',') + ')')
+        .join(' + '));
+    }
   } else if (d.te_abans) {
     trossos.push('va contestar abans, però no després');
   } else {
