@@ -72,7 +72,7 @@ const DIES_CURT = ['dl', 'dm', 'dc', 'dj', 'dv', 'ds', 'dg'];
 /* La versio que s'esta executant. Ha de coincidir amb VERSIO del
    service-worker.js: es l'unica manera de saber, des del telefon, si l'app
    ja s'ha refrescat. */
-const VERSIO_APP = 'v43';
+const VERSIO_APP = 'v44';
 
 const CLAUS = {
   sessio: 'carregues.sessio',
@@ -2145,6 +2145,7 @@ function pintaDiaPlaCos() {
   const t = totalsEx(d.exercicis);
   const avui = avuiISO();
   const passat = data <= avui;
+  const fet = d.estat === 'fet';
 
   const tasques = (d.exercicis || []).map((x, i) => {
     const e = exerciciEx(x.exercici);
@@ -2225,16 +2226,29 @@ function pintaDiaPlaCos() {
         : 'Afegeix-hi exercicis i aqu&iacute; hi sortir&agrave; la c&agrave;rrega prevista.') + '</p>' +
     '</div>' +
 
+    /* El boto de sota depen de l'estat, i vol dir dues coses diferents:
+         - dia encara sense confirmar -> desar-ho sense que compti encara
+         - dia ja confirmat           -> desfer la confirmacio
+       Es l'unica manera de treure una sessio que al final no es va fer, o
+       que es va confirmar al dia equivocat. Va amb forma de boto, com els
+       altres: abans era un enllac i no s'entenia que fos una accio. */
     '<button class="btn" id="desa-dia"' + (d.exercicis.length && !desantPla ? '' : ' disabled') + '>' +
-      (desantPla ? 'Desant…' : (passat ? 'Confirmar la sessi&oacute;' : 'Desar el pla')) + '</button>' +
+      (desantPla ? 'Desant…'
+        : (!passat ? 'Desar el pla'
+          : (fet ? 'Desar els canvis' : 'Confirmar la sessi&oacute;'))) + '</button>' +
     (passat
-      ? '<button type="button" class="despres" id="nomes-pla"' + (desantPla ? ' disabled' : '') + '>' +
-        'Nom&eacute;s desar-ho com a pla &rarr;</button>'
+      ? '<button type="button" class="btn secundari" id="nomes-pla"' +
+          (desantPla || !d.exercicis.length ? ' disabled' : '') +
+          ' style="margin-top:9px">' +
+        (fet ? 'Tornar-ho a deixar com a pla' : 'Desar-ho sense confirmar') + '</button>'
       : '') +
     '<p class="meta" id="avis-dia" style="text-align:center; margin-top:10px; min-height:18px">' +
-      (passat
-        ? 'En confirmar-ho, la c&agrave;rrega ja compta per a l&rsquo;equip.'
-        : 'Mentre sigui un pla <b>no suma c&agrave;rrega a ning&uacute;</b>.') + '</p>' +
+      (!passat
+        ? 'Mentre sigui un pla <b>no suma c&agrave;rrega a ning&uacute;</b>.'
+        : (fet
+          ? 'Aquesta sessi&oacute; ja compta per a l&rsquo;equip. Si al final no es va fer, ' +
+            'torna-la a deixar com a pla.'
+          : 'En confirmar-la, la c&agrave;rrega ja compta per a l&rsquo;equip.')) + '</p>' +
     '</div>';
 
   const refes = () => pintaDiaPlaCos();
@@ -2288,6 +2302,11 @@ async function desaDiaPla(estat) {
   const d = setmanaPlan.dies[data];
   if (!d || !d.exercicis.length) return;
 
+  // Si ja estava confirmada, desar-la com a pla vol dir desfer-ho, i el
+  // missatge ho ha de dir: "Pla desat" no explica que la carrega hagi
+  // deixat de comptar.
+  const desfent = (d.estat === 'fet' && estat === 'previst');
+
   desantPla = true;
   pintaDiaPlaCos();
   $('#avis-dia').textContent = 'Desant…';
@@ -2318,7 +2337,8 @@ async function desaDiaPla(estat) {
       panell.entrenaments[data] = { id: d.id, equip: equipDelPla(), estat: d.estat,
                                     minuts: d.minuts, carrega: d.carrega };
     }
-    avisa(estat === 'fet' ? 'Sessió confirmada' : 'Pla desat');
+    avisa(estat === 'fet' ? 'Sessió confirmada'
+      : (desfent ? 'Ja no compta com a feta' : 'Pla desat'));
     ves('#/planificar');
   } catch (e) {
     desantPla = false;

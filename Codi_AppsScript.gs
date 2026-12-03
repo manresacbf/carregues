@@ -2130,7 +2130,10 @@ function enviaCorreuAlerta_(fila) {
 
   var assumpte = '[Carregues] ' + fila.nom_jugadora + ' — ' + o.nom;
   var cos =
-    fila.nom_jugadora + ' (' + fila.equip + ')\n' +
+    /* Els equips, separats amb coma i espai. Al full hi van sense espai
+       ("U13,U14") i al correu quedava atapeit. Qui dobla amb dos equips es
+       mes de la meitat del club, aixi que aixo surt sovint. */
+    fila.nom_jugadora + ' (' + llista_(fila.equip).join(', ') + ')\n' +
     o.nom + '\n\n' +
     (fila.senyals ? 'Que li passa:\n' + fila.senyals + '\n\n' : '') +
     (fila.nota ? 'Nota de ' + fila.qui + ':\n' + fila.nota + '\n\n' : '') +
