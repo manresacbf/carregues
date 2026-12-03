@@ -1272,6 +1272,13 @@ async function demanaPanell(dilluns) {
   panell = res.data;
   setmanaPanell = dilluns;
   panellDeCache = false;
+  /* De pas, es refresca el que sabem de qui mira: els equips i si esta a
+     la prova. Si no, el que hi ha desat al telefon es del dia que va
+     entrar i no s'actualitza mai mes. */
+  if (panell.usuari) {
+    sessio.usuari = panell.usuari;
+    guardaSessio();
+  }
   // Copia per poder ensenyar alguna cosa a l'instant la propera vegada:
   // el full triga entre 10 i 17 segons a contestar aquesta crida.
   guarda(CLAUS.panell, { setmana: dilluns, ts: Date.now(), data: panell });
@@ -1423,7 +1430,16 @@ function colorCarrega(v, max) {
    l'entrenador fa cada dia esta a dalt de tot i no al mig.
    ───────────────────────────────────────────────────────────────────── */
 
+/* Qui esta provant les novetats.
+   Mira PRIMER el que ha dit el full en aquesta crida del panell i nomes
+   despres el que hi ha desat al telefon. El motiu: sessio.usuari nomes
+   s'escriu en entrar, i es queda desat al mobil fins que algu tanca la
+   sessio. Un entrenador que fa setmanes que no surt de l'app el tindria
+   sense aquest camp, i posar-li 'si' al full no hauria servit de res. */
 function esProva() {
+  if (panell && panell.usuari && panell.usuari.prova !== undefined) {
+    return !!panell.usuari.prova;
+  }
   const u = sessio.usuari || {};
   return !!u.prova;
 }
