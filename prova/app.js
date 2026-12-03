@@ -33,55 +33,113 @@
      Els números són inventats per a la prova. Els de debò els hauria de
      posar el club i després calibrar-los amb les dades.
      ───────────────────────────────────────────────────────────────── */
-  const CATALEG = [
-    { id: 'esc', nom: 'Escalfament / activació',   pes: 2, min: 10, fase: 'esc', usual: true },
-    { id: 'tir', nom: 'Tir',                       pes: 3, min: 12, fase: 'tec', usual: true },
-    { id: 'tec', nom: 'Tècnica individual',        pes: 3, min: 12, fase: 'tec', usual: true },
-    { id: '1x1', nom: '1x1 mig camp',              pes: 7, min: 12, fase: 'com', usual: true },
-    { id: '2x2', nom: '2x2',                       pes: 7, min: 14, fase: 'com', usual: true },
-    { id: '3x3', nom: '3x3 mig camp',              pes: 8, min: 15, fase: 'com', usual: true },
-    { id: 'tra', nom: 'Transició atac-contraatac', pes: 8, min: 13, fase: 'tac', usual: true },
-    { id: '5x5', nom: '5x5',                       pes: 8, min: 18, fase: 'com', usual: true },
-    { id: 'mob', nom: 'Mobilitat amb pilota',      pes: 2, min: 8,  fase: 'esc' },
-    { id: '1x0', nom: '1x0',                       pes: 4, min: 10, fase: 'tec' },
-    { id: '2x0', nom: '2x0',                       pes: 5, min: 12, fase: 'tac' },
-    { id: '3x0', nom: '3x0',                       pes: 5, min: 12, fase: 'tac' },
-    { id: 'pos', nom: 'Atac posicional sense defensa',    pes: 5, min: 12, fase: 'tac' },
-    { id: 'rec', nom: 'Recuperació activa',        pes: 1, min: 8,  fase: 'rec' },
-    { id: 'cal', nom: 'Tornada a la calma',        pes: 1, min: 7,  fase: 'rec' }
+  /* ──────────────────────────────────────────────────────────────────
+     EL CATÀLEG, tal com el va passar el director esportiu.
+
+     Cada exercici és d'un bloc, i el nom tot sol NO identifica res: "Mitja
+     pista" surt a set blocs diferents. L'identificador és el bloc més
+     l'exercici, i a la pantalla sempre es mostren tots dos junts.
+
+     pes  = la càrrega per minut (la columna "Carrega" del full).
+     comp = quant se suma al pes si l'entrenador marca l'exercici com a
+            competitiu. 0 vol dir que aquell exercici no pot ser-ho.
+     ────────────────────────────────────────────────────────────────── */
+  const BLOCS = [
+    { id: 'esc', nom: 'Escalfament', items: [
+      { id: 'esc1', nom: 'Fora pista',      pes: 1 },
+      { id: 'esc2', nom: 'Joc a pista',     pes: 3 },
+      { id: 'esc3', nom: 'Tec-tac bàsic',   pes: 4 }]},
+    { id: 'tir', nom: 'Tir', items: [
+      { id: 'tir1', nom: 'Volum estàtic',     pes: 2 },
+      { id: 'tir2', nom: 'Volum en moviment', pes: 3 },
+      { id: 'tir3', nom: 'Tir competitiu',    pes: 5 }]},
+    { id: 'tio', nom: 'Tècnica individual · atac', items: [
+      { id: 'tio1', nom: '1 esforç',      pes: 5,  comp: 2 },
+      { id: 'tio2', nom: '2-3 esforços',  pes: 6,  comp: 2 },
+      { id: 'tio3', nom: 'Continuat',     pes: 9,  comp: 2 }]},
+    { id: 'tid', nom: 'Tècnica individual · defensa', items: [
+      { id: 'tid1', nom: '1 esforç',      pes: 6,  comp: 2 },
+      { id: 'tid2', nom: '2-3 esforços',  pes: 8,  comp: 2 },
+      { id: 'tid3', nom: 'Continuat',     pes: 10, comp: 2 }]},
+    { id: '1x1', nom: '1x1', items: [
+      { id: 'u1', nom: 'Mitja pista',        pes: 7,  comp: 2 },
+      { id: 'u2', nom: 'Pista completa',     pes: 9,  comp: 2 },
+      { id: 'u3', nom: 'Més de 2 esforços',  pes: 14, comp: 2 }]},
+    { id: '2x2', nom: '2x2', items: [
+      { id: 'd1', nom: 'Mitja pista',      pes: 10, comp: 2 },
+      { id: 'd2', nom: 'Pistes reduïdes',  pes: 11, comp: 2 },
+      { id: 'd3', nom: '2x0 + oposició',   pes: 12, comp: 2 },
+      { id: 'd4', nom: 'Continuat',        pes: 14, comp: 2 }]},
+    { id: '3x3', nom: '3x3', items: [
+      { id: 't1', nom: 'Mitja pista',      pes: 11, comp: 2 },
+      { id: 't2', nom: 'Pistes reduïdes',  pes: 12, comp: 2 },
+      { id: 't3', nom: '3x0 + oposició',   pes: 13, comp: 2 },
+      { id: 't4', nom: 'Continuat',        pes: 15, comp: 2 }]},
+    { id: '4x4', nom: '4x4', items: [
+      { id: 'q1', nom: 'Mitja pista',      pes: 12, comp: 3 },
+      { id: 'q2', nom: 'Pistes reduïdes',  pes: 14, comp: 3 },
+      { id: 'q3', nom: '4x0 + oposició',   pes: 15, comp: 3 },
+      { id: 'q4', nom: 'Continuat',        pes: 17, comp: 3 }]},
+    { id: '5x5', nom: '5x5', items: [
+      { id: 'c1', nom: 'Mitja pista',      pes: 12, comp: 4 },
+      { id: 'c2', nom: 'Pistes reduïdes',  pes: 15, comp: 4 },
+      { id: 'c3', nom: '5x0 + oposició',   pes: 16, comp: 4 },
+      { id: 'c4', nom: 'Continuat',        pes: 20, comp: 4 }]},
+    { id: 'sup1', nom: 'Superioritats +1', items: [
+      { id: 's11', nom: 'Mitja pista',     pes: 10, comp: 3 },
+      { id: 's12', nom: 'Pistes reduïdes', pes: 12, comp: 3 },
+      { id: 's13', nom: 'Continuat',       pes: 15, comp: 3 }]},
+    { id: 'sup2', nom: 'Superioritats +2', items: [
+      { id: 's21', nom: 'Mitja pista',     pes: 9,  comp: 3 },
+      { id: 's22', nom: 'Pistes reduïdes', pes: 11, comp: 3 },
+      { id: 's23', nom: 'Continuat',       pes: 14, comp: 3 }]}
   ];
 
-  /* La fase de cada exercici. És el que permet dir on van els minuts, i és
-     una de les coses que s'ha de decidir ABANS de començar: si no es guarda
-     des del primer dia, després s'ha de tornar a classificar tot. */
-  const FASES = [
-    { id: 'com', nom: 'Competitiu',  color: 'var(--pink)' },
-    { id: 'tac', nom: 'Tàctic',      color: '#7a6cff' },
-    // Verd blavós i no blau: el blau ja és el color de la càrrega, i a la
-    // banda dels minuts hi quedaven dues coses del mateix color.
-    { id: 'tec', nom: 'Tècnic',      color: '#2fb6a0' },
-    { id: 'fis', nom: 'Físic',       color: 'var(--avis)' },
-    { id: 'esc', nom: 'Escalfament', color: '#4d5a7a' },
-    { id: 'rec', nom: 'Recuperació', color: '#596074' }
-  ];
+  /* Índex pla, per poder buscar un exercici pel seu id sense recórrer els
+     blocs cada vegada. Cada exercici es queda sabent de quin bloc és. */
+  const EXERCICIS = {};
+  BLOCS.forEach(function (b) {
+    b.items.forEach(function (it) {
+      EXERCICIS[it.id] = { id: it.id, nom: it.nom, pes: it.pes, comp: it.comp || 0,
+                           bloc: b.id, blocNom: b.nom };
+    });
+  });
+
+  /* Els minuts que es posen en afegir un exercici. El full no en porta, i
+     val més un número rodó per a tots que no pas inventar-ne un per
+     exercici: es puja i baixa amb els botons. */
+  const MIN_DEFECTE = 10;
+
+  /* El pes mitjà que es considera una sessió de 10 sobre 10. Serveix per
+     passar la càrrega prevista (pes × minuts, en unitats del full) a la
+     mateixa escala de 0 a 10 que fan servir les jugadores, perquè es puguin
+     comparar. És L'ÚNIC número d'aquí que no surt del full del DT: 14 vol
+     dir que una sessió sencera de 3x3/4x4 continuat seria un 10. Aquest és
+     el número que s'anirà ajustant amb el que diguin elles. */
+  const PES_DE_10 = 14;
 
   /* Les tres setmanes d'abans, ja confirmades: serveixen per al resum i per
-     tenir amb què comparar la que s'està plantejant. */
+     tenir amb què comparar la que s'està plantejant. Els minuts van per
+     bloc, que és l'agrupació que ja porta el full. */
   const HISTORIC = [
-    { et: '9 – 15 nov',  car: 1096, sentida: 1210,
-      fases: { com: 72, tac: 38, tec: 44, esc: 22, rec: 14 } },
-    { et: '16 – 22 nov', car: 1184, sentida: 1198,
-      fases: { com: 81, tac: 41, tec: 40, esc: 22, rec: 14 } },
-    { et: '23 – 29 nov', car: 870,  sentida: 1020,
-      fases: { com: 54, tac: 26, tec: 28, esc: 14, rec: 8 } }
+    { et: '9 – 15 nov',  car: 1440, sentida: 1670,
+      blocs: { esc: 30, tir: 34, tio: 24, tid: 12, '2x2': 27, '3x3': 30, '5x5': 38, sup1: 15 } },
+    { et: '16 – 22 nov', car: 1520, sentida: 1640,
+      blocs: { esc: 30, tir: 24, tio: 12, tid: 24, '1x1': 12, '3x3': 30, '4x4': 32, '5x5': 36 } },
+    { et: '23 – 29 nov', car: 1120, sentida: 1320,
+      blocs: { esc: 20, tir: 24, tio: 12, tid: 12, '2x2': 15, '3x3': 15, '5x5': 20, sup2: 12 } }
   ];
 
+  /* L'última sessió confirmada: és el que copia el botó de repetir. */
   const ULTIM = [
-    { id: 'esc', min: 10 }, { id: 'tir', min: 12 }, { id: '3x3', min: 15 },
-    { id: 'tra', min: 13 }, { id: '5x5', min: 18 }, { id: 'cal', min: 7 }
+    { id: 'esc2', min: 10 },
+    { id: 'tir2', min: 12 },
+    { id: 'tio2', min: 12 },
+    { id: 't1',   min: 15, comp: true },
+    { id: 'c1',   min: 18 }
   ];
 
-  const MITJANA_PREVIA = 1050;
+  const MITJANA_PREVIA = 1360;
 
   /* Som divendres 4: dilluns i dimecres ja estan confirmats, avui encara no.
      Abans "avui" era dilluns i la graella ensenyava dimecres i divendres ja
@@ -91,12 +149,12 @@
       tasques: copia(ULTIM) },
     { dia: 'dm', num: 1, llarg: 'Dimarts 1 de desembre', estat: 'cap', tasques: [] },
     { dia: 'dc', num: 2, llarg: 'Dimecres 2 de desembre', estat: 'fet', tasques: [
-      { id: 'esc', min: 10 }, { id: 'tir', min: 12 }, { id: '3x3', min: 15 },
-      { id: 'tra', min: 13 }, { id: '5x5', min: 18 }, { id: 'cal', min: 7 }] },
+      { id: 'esc2', min: 10 }, { id: 'tir1', min: 12 }, { id: 'tid2', min: 12 },
+      { id: 'd1', min: 15, comp: true }, { id: 'q1', min: 16 }] },
     { dia: 'dj', num: 3, llarg: 'Dijous 3 de desembre', estat: 'cap', tasques: [] },
     { dia: 'dv', num: 4, llarg: 'Divendres 4 de desembre', avui: true, estat: 'previst', tasques: [
-      { id: 'esc', min: 10 }, { id: '3x3', min: 15 }, { id: '2x2', min: 14 },
-      { id: '5x5', min: 28 }, { id: 'cal', min: 7 }] },
+      { id: 'esc2', min: 12 }, { id: 'tir2', min: 12 }, { id: 't2', min: 15, comp: true },
+      { id: 'd4', min: 12, comp: true }, { id: 'c1', min: 14 }] },
     { dia: 'ds', num: 5, llarg: 'Dissabte 5 de desembre', estat: 'partit', minuts: false, tasques: [] },
     { dia: 'dg', num: 6, llarg: 'Diumenge 6 de desembre', estat: 'cap', tasques: [] }
   ];
@@ -123,18 +181,28 @@
   /* D'on s'ha entrat al dia: ara s'hi pot arribar des del botó d'avui i no
      només des del planificador, i la fletxa de tornar ha de saber-ho. */
   let vineDe = 'setmana';
-  let totLlista = false;
+  let blocObert = '';          // quin bloc d'exercicis es queda obert
   let assistents = 13;
 
-  function copia(l) { return l.map((x) => ({ id: x.id, min: x.min })); }
-  function exercici(id) { return CATALEG.filter((e) => e.id === id)[0] || null; }
+  function copia(l) { return l.map((x) => ({ id: x.id, min: x.min, comp: !!x.comp })); }
+  function exercici(id) { return EXERCICIS[id] || null; }
+  /* El pes que val de debò: el de l'exercici, més el que hi suma el fet
+     de marcar-lo competitiu. */
+  function pesDe(t) {
+    const e = exercici(t.id);
+    if (!e) return 0;
+    return e.pes + (t.comp ? e.comp : 0);
+  }
   function coma(n) { return String(n).replace('.', ','); }
   function mil(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
 
   function totalsDe(tasques) {
     let min = 0, car = 0;
-    tasques.forEach((t) => { const e = exercici(t.id); min += t.min; car += e.pes * t.min; });
-    return { min: min, car: car, duresa: min ? car / min : 0 };
+    tasques.forEach((t) => { min += t.min; car += pesDe(t) * t.min; });
+    // La duresa, passada a l'escala de 0 a 10 que fan servir les jugadores.
+    const pesMig = min ? car / min : 0;
+    return { min: min, car: car, pesMig: pesMig,
+             duresa: Math.min(10, pesMig / PES_DE_10 * 10) };
   }
 
   function avisa(text) {
@@ -514,7 +582,7 @@
   /* ═════════ el resum de les últimes setmanes ═════════ */
   function resumSetmanes() {
     const totes = HISTORIC.concat([
-      { et: '30 nov – 6 des', car: carregaSetmana(), fases: fasesSetmana(), ara: true }
+      { et: '30 nov – 6 des', car: carregaSetmana(), blocs: blocsSetmana(), ara: true }
     ]);
     const maxCar = Math.max.apply(null, totes.map((w) => Math.max(w.car, w.sentida || 0)));
 
@@ -537,26 +605,32 @@
 
     const desvi = desviacio();
 
+    /* Els minuts per bloc. Abans eren sis "fases" que m'havia inventat jo;
+       ara els blocs ja venen del full del DT. Són onze, massa per a una
+       barra de trams: una llista amb el seu propi pes es llegeix millor i
+       no necessita onze colors. */
     const suma = {};
     let totalMin = 0;
-    totes.forEach((w) => FASES.forEach((f) => {
-      const v = w.fases[f.id] || 0;
+    totes.forEach((w) => Object.keys(w.blocs || {}).forEach((k) => {
+      const v = w.blocs[k] || 0;
       if (!v) return;
-      suma[f.id] = (suma[f.id] || 0) + v;
+      suma[k] = (suma[k] || 0) + v;
       totalMin += v;
     }));
-    const amb = FASES.filter((f) => suma[f.id]);
+    const ordre = Object.keys(suma).sort((a, b) => suma[b] - suma[a]);
+    const maxBloc = ordre.length ? suma[ordre[0]] : 1;
 
-    const trams = amb.map((f) =>
-      '<span style="width:' + (suma[f.id] / totalMin * 100).toFixed(2) + '%; background:' +
-      f.color + '; display:block; height:100%"></span>').join('');
+    const llistaBlocs = ordre.map((k) => {
+      const b = BLOCS.filter((x) => x.id === k)[0];
+      return '<div class="fila-bloc">' +
+        '<span class="nb">' + esc(b ? b.nom : k) + '</span>' +
+        '<span class="pista mini"><span class="ple" style="width:' +
+          Math.max(3, Math.round(suma[k] / maxBloc * 100)) +
+          '%; background:var(--carrega)"></span></span>' +
+        '<span class="pc">' + Math.round(suma[k] / totalMin * 100) + ' %</span>' +
+      '</div>';
+    }).join('');
 
-    const llegenda = amb.map((f) =>
-      '<span style="display:inline-flex; align-items:center; gap:5px; margin:0 12px 5px 0;' +
-        ' font-size:12.5px; color:var(--text-dim)">' +
-        '<span style="width:9px; height:9px; border-radius:2px; background:' + f.color +
-        '; display:inline-block"></span>' + f.nom + ' ' +
-        Math.round(suma[f.id] / totalMin * 100) + ' %</span>').join('');
 
     return '<div class="card"><div class="eyebrow">Les últimes setmanes</div>' +
       '<p class="meta" style="margin:10px 0 10px">' +
@@ -579,9 +653,7 @@
     '</div>' +
 
     '<div class="card"><div class="eyebrow">On van els minuts</div>' +
-      '<span style="display:flex; height:14px; border-radius:999px; overflow:hidden; ' +
-        'margin-top:12px">' + trams + '</span>' +
-      '<p style="margin:9px 0 0">' + llegenda + '</p>' +
+      '<div class="blocs-min">' + llistaBlocs + '</div>' +
       '<p class="nota-peu">Suma de les quatre setmanes. Surt sol de l&rsquo;etiqueta que porta ' +
         'cada exercici, i per això s&rsquo;ha de guardar des del primer dia.</p>' +
     '</div>';
@@ -609,13 +681,13 @@
     return c;
   }
 
-  function fasesSetmana() {
+  function blocsSetmana() {
     const f = {};
     SETMANA.forEach((d) => {
       if (d.estat !== 'previst' && d.estat !== 'fet') return;
       d.tasques.forEach((t) => {
         const e = exercici(t.id);
-        f[e.fase] = (f[e.fase] || 0) + t.min;
+        f[e.bloc] = (f[e.bloc] || 0) + t.min;
       });
     });
     return f;
@@ -723,10 +795,15 @@
     const d = SETMANA[iDia];
     const t = totalsDe(d.tasques);
 
+    /* El nom tot sol no diu res: "Mitja pista" surt a set blocs. Sempre
+       va amb el bloc al davant. I el pes no es mostra enlloc: l'entrenador
+       no l'ha de veure, ni directament ni dividint la càrrega per minuts. */
     const tasques = d.tasques.map((x, i) => {
       const e = exercici(x.id);
+      if (!e) return '';
       return '<div class="tasca">' +
-          '<span class="nom">' + esc(e.nom) + '</span>' +
+          '<span class="nom"><span class="bl">' + esc(e.blocNom) + '</span>' +
+            esc(e.nom) + '</span>' +
           '<span class="mins">' +
             '<button type="button" class="pas" data-menys="' + i + '" ' +
               'aria-label="Menys minuts">&minus;</button>' +
@@ -736,13 +813,29 @@
             '<button type="button" class="treu" data-treu="' + i + '" ' +
               'aria-label="Treure">&#10005;</button>' +
           '</span>' +
-          '<span class="sota">pes ' + e.pes + ' &middot; ' + (e.pes * x.min) + ' de c&agrave;rrega</span>' +
+          '<span class="sota">' +
+            (e.comp
+              ? '<button type="button" class="comp' + (x.comp ? ' si' : '') +
+                '" data-comp="' + i + '" aria-pressed="' + (x.comp ? 'true' : 'false') + '">' +
+                (x.comp ? '&#10003; ' : '') + 'Competitiu</button>'
+              : '<span class="no-comp">No pot ser competitiu</span>') +
+          '</span>' +
         '</div>';
     }).join('');
 
-    const xips = CATALEG.filter((e) => totLlista || e.usual).map((e) =>
-      '<button type="button" class="xip-ex" data-afegir="' + e.id + '">' +
-        esc(e.nom) + '<span class="pes">pes ' + e.pes + '</span></button>').join('');
+    /* Els blocs, plegats. Són trenta-set exercicis: oberts de sèrie farien
+       quatre pantalles i mitja de llista abans d'arribar a res més. */
+    const llista = BLOCS.map((b) =>
+      '<details class="bloc-ex"' + (blocObert === b.id ? ' open' : '') +
+          ' data-bloc="' + b.id + '">' +
+        '<summary><span class="nb">' + esc(b.nom) + '</span>' +
+          '<span class="quants">' + b.items.length + '</span></summary>' +
+        '<div class="xips">' +
+          b.items.map((it) =>
+            '<button type="button" class="xip-ex" data-afegir="' + it.id + '">' +
+              esc(it.nom) + '</button>').join('') +
+        '</div>' +
+      '</details>').join('');
 
     $('#contingut').innerHTML =
       '<p class="meta" style="margin:0 0 14px">' + esc(d.llarg) + (d.avui ? ' &middot; avui' : '') + '</p>' +
@@ -762,10 +855,7 @@
       '</div>' +
 
       '<div class="card"><div class="eyebrow">Afegir-hi un exercici</div>' +
-        '<div class="xips" style="margin-top:10px">' + xips + '</div>' +
-        '<button type="button" class="mes-link" id="veure-mes">' +
-          (totLlista ? 'Deixar nom&eacute;s els de sempre' : 'Veure la llista sencera') +
-        '</button>' +
+        '<div style="margin-top:8px">' + llista + '</div>' +
       '</div>' +
 
       '<div class="card"><div class="eyebrow">La sessi&oacute;</div>' +
@@ -809,8 +899,18 @@
     }));
     $$('#contingut [data-afegir]').forEach((b) => b.addEventListener('click', () => {
       const e = exercici(b.getAttribute('data-afegir'));
-      d.tasques.push({ id: e.id, min: e.min });
+      // El bloc d'on surt es queda obert: si es tanca, afegir-ne dos del
+      // mateix bloc vol dir tornar-lo a desplegar cada vegada.
+      const det = b.closest('details.bloc-ex');
+      blocObert = det ? det.getAttribute('data-bloc') : '';
+      d.tasques.push({ id: e.id, min: MIN_DEFECTE, comp: false });
       if (d.estat === 'cap') d.estat = 'previst';
+      pintaDia();
+    }));
+
+    $$('#contingut [data-comp]').forEach((b) => b.addEventListener('click', () => {
+      const i = Number(b.getAttribute('data-comp'));
+      d.tasques[i].comp = !d.tasques[i].comp;
       pintaDia();
     }));
     $('#repetir').addEventListener('click', () => {
@@ -818,7 +918,6 @@
       if (d.estat === 'cap') d.estat = 'previst';
       pintaDia();
     });
-    $('#veure-mes').addEventListener('click', () => { totLlista = !totLlista; pintaDia(); });
     if ($('#canvia-assist')) {
       $('#canvia-assist').addEventListener('click', () => {
         assistents = assistents === 13 ? 12 : 13; pintaDia();
@@ -836,7 +935,7 @@
     const d = SETMANA[iDia];
     const t = totalsDe(d.tasques);
     const prev = t.duresa;
-    const real = 6.4;                      // el que hauria dit l'equip
+    const real = 8.0;                      // el que hauria dit l'equip
     const dif = real - prev;
 
     const veredicte = Math.abs(dif) < 0.4
@@ -846,9 +945,9 @@
         : 'Els ha costat <b>menys del que estava previst</b>.');
 
     const jug = [
-      ['Martina Pons', '+2,6', 'var(--vermell)', 'Ha posat 9 &middot; l&rsquo;equip, 6,4 &middot; arribava amb cansament 4'],
-      ['Alba Roca', '+1,6', 'var(--avis)', 'Ha posat 8 &middot; l&rsquo;equip, 6,4'],
-      ['Jana Vidal', '&minus;2,4', 'var(--text-dim)', 'Ha posat 4 &middot; l&rsquo;equip, 6,4']
+      ['Martina Pons', '+2,0', 'var(--vermell)', 'Ha posat 10 &middot; l&rsquo;equip, 8,0 &middot; arribava amb cansament 4'],
+      ['Alba Roca', '+1,0', 'var(--avis)', 'Ha posat 9 &middot; l&rsquo;equip, 8,0'],
+      ['Jana Vidal', '&minus;3,0', 'var(--text-dim)', 'Ha posat 5 &middot; l&rsquo;equip, 8,0']
     ].map((j) =>
       '<div class="jug-fila">' +
         '<span class="nom">' + j[0] + '</span>' +
