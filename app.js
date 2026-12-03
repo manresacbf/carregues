@@ -72,7 +72,7 @@ const DIES_CURT = ['dl', 'dm', 'dc', 'dj', 'dv', 'ds', 'dg'];
 /* La versio que s'esta executant. Ha de coincidir amb VERSIO del
    service-worker.js: es l'unica manera de saber, des del telefon, si l'app
    ja s'ha refrescat. */
-const VERSIO_APP = 'v44';
+const VERSIO_APP = 'v45';
 
 const CLAUS = {
   sessio: 'carregues.sessio',
@@ -2226,21 +2226,20 @@ function pintaDiaPlaCos() {
         : 'Afegeix-hi exercicis i aqu&iacute; hi sortir&agrave; la c&agrave;rrega prevista.') + '</p>' +
     '</div>' +
 
-    /* El boto de sota depen de l'estat, i vol dir dues coses diferents:
-         - dia encara sense confirmar -> desar-ho sense que compti encara
-         - dia ja confirmat           -> desfer la confirmacio
-       Es l'unica manera de treure una sessio que al final no es va fer, o
-       que es va confirmar al dia equivocat. Va amb forma de boto, com els
-       altres: abans era un enllac i no s'entenia que fos una accio. */
+    /* El boto de sota nomes surt quan la sessio ja esta confirmada, i
+       serveix per desfer-ho: es l'unica manera de treure una sessio que al
+       final no es va fer, o que es va confirmar al dia equivocat.
+       Hi havia tambe un "desar-ho sense confirmar" per a les que encara no
+       ho estaven; s'ha tret perque el cas no passa gairebe mai i deixava
+       dos botons a sota que semblaven el mateix. */
     '<button class="btn" id="desa-dia"' + (d.exercicis.length && !desantPla ? '' : ' disabled') + '>' +
       (desantPla ? 'Desant…'
         : (!passat ? 'Desar el pla'
           : (fet ? 'Desar els canvis' : 'Confirmar la sessi&oacute;'))) + '</button>' +
-    (passat
+    (fet
       ? '<button type="button" class="btn secundari" id="nomes-pla"' +
           (desantPla || !d.exercicis.length ? ' disabled' : '') +
-          ' style="margin-top:9px">' +
-        (fet ? 'Tornar-ho a deixar com a pla' : 'Desar-ho sense confirmar') + '</button>'
+          ' style="margin-top:9px">Tornar-ho a deixar com a pla</button>'
       : '') +
     '<p class="meta" id="avis-dia" style="text-align:center; margin-top:10px; min-height:18px">' +
       (!passat
