@@ -72,7 +72,7 @@ const DIES_CURT = ['dl', 'dm', 'dc', 'dj', 'dv', 'ds', 'dg'];
 /* La versio que s'esta executant. Ha de coincidir amb VERSIO del
    service-worker.js: es l'unica manera de saber, des del telefon, si l'app
    ja s'ha refrescat. */
-const VERSIO_APP = 'v51';
+const VERSIO_APP = 'v52';
 
 const CLAUS = {
   sessio: 'carregues.sessio',
@@ -2079,6 +2079,12 @@ function pesAplicatEx(t) {
   return e.pes + (t.competitiu && e.bonus ? e.bonus : 0);
 }
 
+/* Els minuts de la sessio mes curta que hi ha a Config. Per sota, la
+   duresa prevista no te amb que comparar-se. */
+function minimsPla() {
+  return (setmanaPlan && setmanaPlan.minuts_minims) || 75;
+}
+
 function totalsEx(tasques) {
   let min = 0, car = 0;
   (tasques || []).forEach((t) => { min += (t.minuts || 0); car += pesAplicatEx(t) * (t.minuts || 0); });
@@ -2157,7 +2163,12 @@ function pintaSetmanaPla() {
       const n = (x.s.exercicis || []).length;
       que = n + (n === 1 ? ' exercici' : ' exercicis') +
         '<span class="marca ' + (x.s.estat === 'fet' ? 'conf">fet' : 'plan">previst') + '</span>';
-      det = x.t.min + ' min &middot; duresa ' + coma(x.t.duresa.toFixed(1));
+      // Mateix criteri que a la pantalla del dia: la duresa d'una sessio a
+      // mig muntar no vol dir res, i aqui al costat hi ha els minuts que ho
+      // delaten. Val mes no dir-la que dir-ne una de falsa.
+      det = x.t.min + ' min' + (x.t.min >= minimsPla()
+        ? ' &middot; duresa ' + coma(x.t.duresa.toFixed(1))
+        : ' &middot; a mig muntar');
       car = mil(x.t.car) + '<small>prevista</small>';
     } else if (x.partit) {
       que = 'Partit';
@@ -2330,10 +2341,21 @@ function pintaDiaPlaCos() {
         '<div><div class="xifra">' + mil(t.car) + '</div>' +
           '<div class="et">c&agrave;rrega prevista</div></div>' +
       '</div>' +
-      '<p class="meta" style="margin:10px 0 0">' + (t.min
-        ? 'Equival a una duresa de <b>' + coma(t.duresa.toFixed(1)) + ' sobre 10</b>, que &eacute;s ' +
-          'el que despr&eacute;s compararem amb el que diguin elles.'
-        : 'Afegeix-hi exercicis i aqu&iacute; hi sortir&agrave; la c&agrave;rrega prevista.') + '</p>' +
+      /* La duresa nomes surt quan la sessio ja te una durada de debo.
+         Es una MITJANA per minut, i mentre s'esta muntant no representa res:
+         amb dos exercicis forts de 10 minuts la mitjana es 18 i surt un 10
+         sobre 10, perque encara no hi ha ni l'escalfament ni la feina mes
+         fluixa que despres l'abaixaran. Una sessio sencera de 90 minuts,
+         per dura que sigui, es mou entre el 5 i el 9. Ensenyar el 10 a mig
+         muntar fa desconfiar del numero quan mes falta fa que s'hi confii. */
+      '<p class="meta" style="margin:10px 0 0">' + (!t.min
+        ? 'Afegeix-hi exercicis i aqu&iacute; hi sortir&agrave; la c&agrave;rrega prevista.'
+        : (t.min < minimsPla()
+          ? 'Amb ' + t.min + ' min encara no hi ha sessi&oacute;. La duresa surt a partir dels ' +
+            minimsPla() + ' min, que &eacute;s la sessi&oacute; m&eacute;s curta que elles poden dir ' +
+            'que han fet: abans, la mitjana nom&eacute;s t&eacute; la part que ja hi has posat.'
+          : 'Equival a una duresa de <b>' + coma(t.duresa.toFixed(1)) + ' sobre 10</b>, que &eacute;s ' +
+            'el que despr&eacute;s compararem amb el que diguin elles.')) + '</p>' +
     '</div>' +
 
     /* Com ha anat. Nomes als dies que ja han passat: a un pla de dijous

@@ -786,6 +786,15 @@ function tipusDeSessio_() {
   }).filter(function (t) { return t.nom && t.minuts; });
 }
 
+/* Els minuts del tipus de sessio mes curt que hi ha a Config. */
+function minutsMinimsDeSessio_() {
+  var t = tipusDeSessio_();
+  if (!t.length) return 75;
+  var min = 0;
+  t.forEach(function (x) { if (!min || x.minuts < min) min = x.minuts; });
+  return min || 75;
+}
+
 function minutsDelTipus_(nom) {
   nom = text_(nom);
   var t = tipusDeSessio_().filter(function (x) { return x.nom === nom; })[0];
@@ -1822,7 +1831,12 @@ function getEntrenaments_(equip, dilluns, usuari) {
       mitjana_previa: mitjana,
       setmanes_previes: ambDades.length,
       pes_de_10: num_(conf.pes_de_10) || 14,
-      minuts_exercici: num_(conf.minuts_exercici) || 10
+      minuts_exercici: num_(conf.minuts_exercici) || 10,
+      /* La sessio mes curta que una jugadora pot dir que ha fet. Surt de
+         'tipus_sessio' a Config, que es d'on ella tria. Per sota d'aixo la
+         duresa prevista no te amb que comparar-se: ella no pot contestar
+         "he fet 20 minuts". */
+      minuts_minims: minutsMinimsDeSessio_()
     }
   });
 }
