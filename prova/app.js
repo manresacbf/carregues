@@ -245,7 +245,7 @@
     { qui: 'Núria Ferrer', nivell: 'roja', marca: 'Nova &middot; 5 dies', nova: true, senyals: [
       { fort: true, text: 'Espatlla dreta &middot; 3 dies &middot; la limita &middot; fins a 3/10' }] },
     { qui: 'Lea Pujol', nivell: 'roja', marca: 'En marxa', nova: false,
-      nota: 'Avisada la fisio per <b>Miki</b> &middot; dissabte 21', senyals: [
+      nota: 'Demanada la fisio per <b>Miki</b> &middot; dissabte 21', senyals: [
       { fort: true, text: 'Bessó dret &middot; 2 dies &middot; la limita &middot; fins a 7/10' },
       { fort: false, text: 'Arriba cansada &middot; 4 i 5' }] },
     { qui: 'Martina Pons', nivell: 'taronja', marca: 'Nova &middot; 3 dies', nova: true, senyals: [
@@ -261,16 +261,19 @@
 
   const RANG = { roja: 0, taronja: 1, calma: 2 };
 
+  /* Tres opcions, no quatre. Ni la fisio ni el preparador tenen app ni
+     compte: tot passa pel director esportiu, que és qui ho mou. Això ens
+     estalvia crear rols nous, permisos nous i decidir qui pot llegir els
+     comentaris de les jugadores. */
   const OPCIONS = [
-    { id: 'fisio', nom: 'Avisar la fisio', fet: 'Avisada la fisio',
-      que: 'Li surt a l’app de la fisio i se n’envia un correu al director tècnic.' },
-    { id: 'prep', nom: 'Avisar el preparador físic', fet: 'Avisat el preparador',
-      que: 'Li surt a la seva app i se n’envia un correu al director tècnic.' },
-    { id: 'dt', nom: 'Parlar amb el director tècnic', fet: 'Parlat amb el DT',
-      que: 'Correu al director tècnic i al coordinador.' },
     { id: 'jo', nom: 'Ho gestiono jo', fet: 'Ho gestiona',
-      que: 'Es queda a la teva app i a la del director tècnic.' }
+      que: 'Es queda a la teva app i a la del director esportiu. No s’envia cap correu.' },
+    { id: 'fisio', nom: 'Necessita fisio', fet: 'Demanada la fisio',
+      que: 'Correu al director esportiu, que és qui ho mou amb la fisio.' },
+    { id: 'coord', nom: 'Avisar coordinació', fet: 'Avisada la coordinació',
+      que: 'Correu al director esportiu i al coordinador.' }
   ];
+
 
   let iAlerta = 0;
   let opcioTriada = '';
@@ -574,7 +577,8 @@
       a.marca = 'En marxa';
       a.nova = false;
       a.nota = esc(o.fet) + ' per <b>Miki</b> &middot; avui';
-      avisa('Enviat &middot; ' + o.nom);
+      avisa(o.id === 'jo' ? 'Apuntat &middot; ho gestiones tu'
+                          : 'Enviat &middot; ' + o.nom);
       alPanell();
     });
   }
