@@ -206,6 +206,14 @@ var CONFIG_INICIAL = [
      una veritat: es canvia aqui. */
   ['dies_alerta_oberta', '14'],
 
+  /* De quina adreca surten els correus, i amb quin nom.
+     NO n'hi ha prou d'escriure-la aqui: aquesta adreca ha de ser un
+     "send mail as" verificat del compte de Google que executa l'script.
+     Executa provaRemitent() per saber quines hi ha disponibles i si
+     aquesta val. Si es deixa buida, surten de l'adreca del compte. */
+  ['mail_remitent', 'dt@manresacbf.com'],
+  ['nom_remitent', 'Rendiment MCBF'],
+
   // Minuts que es posen en afegir un exercici a una sessio.
   ['minuts_exercici', '10']
 ];
@@ -2043,6 +2051,60 @@ function desaAlerta_(p, usuari) {
 }
 
 
+/* Es pot enviar DES d'aquesta adreca?
+     'propi' -> es la del compte que executa: no cal dir res mes.
+     'alies' -> hi esta donada d'alta com a "send mail as" verificat.
+     ''      -> no es pot, i el correu sortira de l'adreca del compte.
+   Gmail nomes deixa posar un remitent que ja estigui verificat al compte:
+   no es pot escriure una adreca qualsevol i esperar que surti d'alla. */
+function remitentValid_(adreca) {
+  if (!adreca) return 'propi';
+  var propi = '';
+  try { propi = Session.getEffectiveUser().getEmail(); } catch (err) { propi = ''; }
+  if (propi && adreca.toLowerCase() === propi.toLowerCase()) return 'propi';
+  var alies = [];
+  try { alies = GmailApp.getAliases(); } catch (err) { alies = []; }
+  for (var i = 0; i < alies.length; i++) {
+    if (String(alies[i]).toLowerCase() === adreca.toLowerCase()) return 'alies';
+  }
+  return '';
+}
+
+
+/** Diu quines adreces pot fer servir aquest compte com a remitent i si la
+ *  que hi ha al Config val. S'executa a ma, no envia res. */
+function provaRemitent() {
+  var out = [];
+  var propi = '';
+  try { propi = Session.getEffectiveUser().getEmail(); } catch (err) { propi = '(no s\'ha pogut llegir)'; }
+  out.push("L'script s'executa com a: " + propi);
+
+  var alies = [];
+  try { alies = GmailApp.getAliases(); } catch (err) {
+    out.push("No s'han pogut llegir els alies: " + (err && err.message ? err.message : err));
+  }
+  out.push('Altres adreces donades d\'alta ("send mail as"): ' +
+           (alies.length ? alies.join(', ') : 'cap'));
+
+  var rem = text_(configuracio_().mail_remitent);
+  out.push('');
+  out.push("Al Config hi ha mail_remitent = " + (rem || '(buit)'));
+  var v = remitentValid_(rem);
+  if (v === 'propi') {
+    out.push('BE   Els correus sortiran d\'aquesta adreca.');
+  } else if (v === 'alies') {
+    out.push('BE   Es un alies verificat: els correus sortiran d\'aqui.');
+  } else {
+    out.push('MAL  Aquesta adreca NO esta donada d\'alta en aquest compte.');
+    out.push('     Els correus sortirien de ' + propi + '.');
+    out.push('     Per arreglar-ho: Gmail > Configuracio > Comptes i importacio >');
+    out.push('     "Envia un missatge com a" > Afegeix una altra adreca. Google hi');
+    out.push('     enviara un codi de verificacio que cal introduir.');
+  }
+  Logger.log(out.join('\n'));
+}
+
+
 /** Envia el correu si l'opcio en demana. Torna que ha passat, per poder-ho
  *  dir a l'entrenador sense mentir-li. */
 function enviaCorreuAlerta_(fila) {
@@ -2067,9 +2129,23 @@ function enviaCorreuAlerta_(fila) {
     '--\nApp de carregues del Manresa CBF. Aquest correu s\'envia sol quan un ' +
     'entrenador decideix que cal fer amb una alerta.';
 
+  /* El remitent. Si l'adreca del Config no esta verificada al compte, el
+     correu s'envia igualment des de l'adreca del compte: val mes que
+     arribi i que l'entrenador sapiga que ha sortit d'un altre lloc, que no
+     pas que no surti. */
+  var rem = text_(conf.mail_remitent);
+  var mena = remitentValid_(rem);
+  var opcions = {};
+  if (mena === 'alies') opcions.from = rem;
+  if (text_(conf.nom_remitent)) opcions.name = text_(conf.nom_remitent);
+
   try {
-    MailApp.sendEmail({ to: dest.join(','), subject: assumpte, body: cos });
-    return 'enviat a ' + dest.length + (dest.length === 1 ? ' adreca' : ' adreces');
+    GmailApp.sendEmail(dest.join(','), assumpte, cos, opcions);
+    var quants = 'enviat a ' + dest.length + (dest.length === 1 ? ' adreca' : ' adreces');
+    if (rem && !mena) {
+      return quants + ', pero NO des de ' + rem + ' (no esta verificada: provaRemitent())';
+    }
+    return quants;
   } catch (err) {
     // No es llenca l'error: la fila ja hi es i el que s'ha decidit val.
     return 'NO s\'ha pogut enviar (' + (err && err.message ? err.message : err) + ')';
