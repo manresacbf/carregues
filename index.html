@@ -381,6 +381,101 @@
   }
   #toast.ko{border-left-color:var(--pink);}
   #toast.fora{opacity:0; transform:translateY(8px); pointer-events:none;}
+
+  /* ═══════════════════════════════════════════════════════════════
+     EL PANELL NOU
+
+     Tot va dins de .panell-nou perque el panell de sempre no canvii:
+     fins que no el tingui tothom, els altres entrenadors no han de
+     notar res. Quan ja hi sigui per a tots, aquest embolcall sobra.
+     ═══════════════════════════════════════════════════════════════ */
+
+  .panell-nou{
+    /* La carrega amb escala propia. El magenta del club ja vol dir
+       "triat" i "boto principal": dins la mateixa pantalla, mes magenta
+       volia dir alhora "aixo esta seleccionat" i "aixo ha estat dur". */
+    --carrega-rgb:79,176,232;
+    --gris-fons:rgba(255,255,255,.05);
+  }
+
+  /* ── el bloc d'avui: el que es fa cada dia, a dalt de tot ── */
+  .panell-nou .avui{
+    background:var(--bg-raised); border:1px solid var(--line);
+    border-radius:14px; padding:15px 16px 16px; margin-bottom:14px;
+  }
+  .panell-nou .avui .qd{
+    font-size:12px; letter-spacing:.1em; text-transform:uppercase;
+    color:var(--text-dim); font-weight:700;
+  }
+  .panell-nou .avui .que{font-size:20px; font-weight:700; margin:5px 0 3px; line-height:1.25;}
+  .panell-nou .avui .det{font-size:14px; color:var(--text-dim); margin-bottom:13px;}
+  .panell-nou .avui .btn{min-height:52px;}
+  .panell-nou .avui.fet{border-color:rgba(51,192,111,.4);}
+  .panell-nou .avui.fet .que{color:var(--ok);}
+  .panell-nou .avui.calma .que{color:var(--text-dim);}
+  /* L'altra cosa que pot voler fer, sense competir amb el boto. */
+  .panell-nou .avui .despres{
+    display:block; width:100%; margin-top:10px; background:transparent;
+    border:0; color:var(--pink); font-family:inherit; font-size:14.5px;
+    font-weight:600; padding:6px 0; text-align:center;
+  }
+
+  /* ── la llista unica ── */
+  .panell-nou .fitxa-al{
+    display:block; width:100%; text-align:left; color:var(--text);
+    background:var(--bg-raised); border:1px solid var(--line);
+    border-left:4px solid var(--avis); border-radius:12px;
+    padding:11px 13px; margin-bottom:8px;
+  }
+  .panell-nou .fitxa-al.roja{border-left-color:var(--vermell); background:rgba(255,59,92,.08);}
+  /* Les que no demanen cap decisio avui: de baixa, molesties que no
+     limiten i qui no contesta. Son part de la mateixa llista perque
+     contesten la mateixa pregunta, pero no criden. */
+  .panell-nou .fitxa-al.calma{border-left-color:var(--line); background:transparent;}
+  .panell-nou .fitxa-al .dalt{display:flex; align-items:baseline; justify-content:space-between; gap:8px;}
+  .panell-nou .fitxa-al .qui{font-weight:700; font-size:15px;}
+  .panell-nou .estat{
+    font-size:10px; letter-spacing:.09em; text-transform:uppercase; font-weight:700;
+    border:1px solid var(--line); border-radius:4px; padding:2px 6px;
+    color:var(--text-dim); white-space:nowrap; flex:0 0 auto;
+  }
+  .panell-nou .senyal{
+    display:inline-block; font-size:12.5px; border:1px solid var(--line);
+    border-radius:9px; padding:2px 8px; margin:5px 4px 0 0; color:var(--text);
+  }
+  .panell-nou .senyal.r{color:#ff8fa3; border-color:rgba(255,59,92,.45);}
+  .panell-nou .qui-ho-te{margin-top:8px; font-size:12px; color:var(--text-dim); display:block;}
+
+  /* ── la graella: la carrega en blau i la baixa en gris ── */
+  .panell-nou table.graella td.cel.de-baixa{
+    color:var(--text-dim); opacity:1; font-weight:700; background:var(--gris-fons);
+  }
+
+  /* ── la llegenda, plegada ── */
+  .panell-nou .llegenda{margin:10px 0 0; display:grid; gap:7px;}
+  .panell-nou .llegenda div{display:flex; align-items:center; gap:10px; font-size:13.5px; color:var(--text-dim);}
+  .panell-nou .llegenda .mostra{
+    flex:0 0 auto; width:26px; height:26px; border-radius:7px;
+    border:1px solid var(--line); background:var(--bg-alt);
+    display:grid; place-items:end center; padding-bottom:3px;
+    color:var(--text-dim);
+  }
+  /* El punt de la mostra: la regla de la graella nomes val dins d'una
+     cel·la, i aqui quedava de mida zero. */
+  .panell-nou .llegenda .punt-mol{
+    display:block; width:6px; height:6px; border-radius:50%; background:var(--avis);
+  }
+
+  /* ── el calaix "mes": el que es fa de tant en tant ── */
+  .panell-nou .mes-llista{display:grid; gap:8px; margin-top:12px;}
+  .panell-nou .mes-llista button.enll{
+    display:flex; align-items:center; gap:10px; width:100%; text-align:left;
+    background:var(--bg-alt); border:1px solid var(--line); border-radius:11px;
+    color:var(--text); font-size:15px; padding:13px 14px; font-family:inherit;
+  }
+  .panell-nou .mes-llista button.enll .ic{flex:0 0 auto; font-size:17px;}
+  .panell-nou .mes-setm{display:flex; align-items:center; gap:8px; margin-top:2px;}
+  .panell-nou .mes-setm .meta{flex:1; text-align:center;}
 </style>
 </head>
 <body>

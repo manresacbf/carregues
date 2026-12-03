@@ -496,7 +496,7 @@ function obreApp(hash) {
 }
 
 const VISTES_STAFF = ['panell', 'fitxa', 'partit-staff', 'entreno-staff', 'resum-partits',
-                      'informes', 'informes-equip'];
+                      'informes', 'informes-equip', 'planificar'];
 
 function ruta() {
   if (!sessio.codi) { pintaEntrada(); return; }
@@ -1402,6 +1402,434 @@ function colorCarrega(v, max) {
   return 'background:rgba(255,45,120,' + (0.14 + p * 0.66).toFixed(2) + ');';
 }
 
+/* El numero surt tocant la cel·la: a la graella nomes hi ha la forma.
+   Compartit pels dos panells, perque tots dos ensenyin exactament el
+   mateix. */
+/* ─────────────────────────────────────────────────────────────────────
+   14c. EL PANELL NOU
+
+   Nomes el veuen els entrenadors que tenen 'si' a la columna "prova"
+   d'Usuaris, i el director. La resta segueix amb el panell de sempre,
+   que no s'ha tocat: aixi el canvi es prova amb tres persones abans que
+   amb dotze, i donar-l'hi als altres es posar 'si' a una cel·la.
+
+   Quan el tingui tothom, s'esborra pintaPanell() i aquest es queda sol.
+
+   La idea de fons: el panell de sempre te onze blocs i quatre llistes que
+   contesten la mateixa pregunta -- qui no esta be -- de manera que la
+   mateixa jugadora pot sortir a tres. Aqui n'hi ha una de sola, i el que
+   l'entrenador fa cada dia esta a dalt de tot i no al mig.
+   ───────────────────────────────────────────────────────────────────── */
+
+function esProva() {
+  const u = sessio.usuari || {};
+  return !!u.prova;
+}
+
+/** Les dates ISO que venen als detalls de les alertes, en format curt. */
+function dataCurta(t) {
+  return String(t).replace(/(\d{4})-(\d{2})-(\d{2})/g, '$3/$2');
+}
+
+/**
+ * La llista unica: una targeta per jugadora amb tot el que li passa.
+ *
+ * Fusiona el que abans eren quatre blocs separats:
+ *   - les alertes (dolor que limita, fatiga sostinguda, salt de carrega)
+ *   - qui es de baixa ara mateix
+ *   - les molesties que no limiten
+ *   - qui no ha contestat cap formulari
+ *
+ * nivell: 'roja' demana una decisio avui, 'taronja' es mira quan obres
+ * l'app, 'calma' no demana res pero es part de la mateixa pregunta.
+ */
+function quiNecessitaUllada(visibles, diesEsperats) {
+  const perId = {};
+  const ordre = [];
+
+  function fitxa(id, nom) {
+    if (!perId[id]) {
+      perId[id] = { id: id, nom: nom, nivell: 'calma', senyals: [], marca: '', nota: '' };
+      ordre.push(perId[id]);
+    }
+    return perId[id];
+  }
+  function puja(f, nivell) {
+    const rang = { roja: 0, taronja: 1, calma: 2 };
+    if (rang[nivell] < rang[f.nivell]) f.nivell = nivell;
+  }
+
+  const ids = {};
+  visibles.forEach((j) => { ids[j.id] = true; });
+
+  // 1. Les alertes
+  (panell.alertes || []).forEach((a) => {
+    if (!ids[a.id_jugadora]) return;
+    const f = fitxa(a.id_jugadora, a.jugadora);
+    const roja = a.nivell === 'vermella';
+    puja(f, roja ? 'roja' : 'taronja');
+    f.senyals.push({ fort: roja, text: a.titol + ' · ' + dataCurta(a.detall) });
+  });
+
+  // 2. Qui es de baixa. No es un avis, es un estat: no puja el nivell.
+  (panell.baixes || []).forEach((b) => {
+    if (!ids[b.id_jugadora]) return;
+    const f = fitxa(b.id_jugadora, b.jugadora);
+    f.marca = 'De baixa';
+    f.senyals.push({
+      fort: false,
+      text: nomMotiu(b.motiu) + (b.zona ? ' · ' + String(b.zona).toLowerCase() : '')
+    });
+    f.nota = 'Des del ' + formatDia(b.des) + ' · fa ' + b.dies +
+             (b.dies === 1 ? ' dia' : ' dies') + (b.llarga ? ' — fa massa que dura' : '');
+  });
+
+  // 3. Les molesties que NO limiten: no generen alerta, pero son les que
+  //    d'aqui a dues setmanes ja son l'altra cosa.
+  visibles.forEach((j) => {
+    const seves = j.dies.filter((d) => d.molestia && !d.limita);
+    if (!seves.length) return;
+    const f = fitxa(j.id, j.nom);
+    const ultima = seves[seves.length - 1];
+    f.senyals.push({
+      fort: false,
+      text: (ultima.zona || 'zona sense indicar') +
+            (ultima.dolor !== null && ultima.dolor !== '' && ultima.dolor !== undefined
+              ? ' · ' + ultima.dolor + '/10' : '') +
+            ' · pot entrenar' + (seves.length > 1 ? ' · ' + seves.length + ' dies' : '')
+    });
+  });
+
+  // 4. Qui no ha contestat. Sense aixo, cap dels avisos de sobre pot
+  //    saltar per ella: es el forat que fa invisibles les que pitjor estan.
+  visibles.forEach((j) => {
+    let seus = 0, meus = 0;
+    j.dies.forEach((d) => {
+      if (diesEsperats.indexOf(d.data) === -1 || d.baixa) return;
+      seus++;
+      if (d.te_abans) meus++;
+      if (d.te_despres) meus++;
+    });
+    if (!seus || meus) return;
+    const f = fitxa(j.id, j.nom);
+    if (!f.marca) f.marca = 'Sense resposta';
+    f.senyals.push({ fort: false, text: 'No ha contestat cap dels ' + seus +
+                     (seus === 1 ? ' dia' : ' dies') + ' que han passat' });
+  });
+
+  const rang = { roja: 0, taronja: 1, calma: 2 };
+  return ordre.sort((a, b) => rang[a.nivell] - rang[b.nivell]);
+}
+
+/** Que toca fer ara. Un sol boto, el que toqui, i pot callar. */
+function blocAvuiPanell() {
+  const avui = avuiISO();
+  // Si s'esta mirant una setmana passada, aixo no hi pinta res.
+  if ((panell.dies || []).indexOf(avui) === -1) return '';
+
+  const ent = (panell.entrenaments || {})[avui] || null;
+  const dia = diaCurt(avui);
+  const capDeSetmana = dia === 'ds' || dia === 'dg';
+  const capcalera = '<div class="qd">' + esc(diaCurt(avui)) + ' ' + esc(formatDia(avui)) + '</div>';
+
+  if (ent && ent.estat === 'fet') {
+    return '<div class="avui fet">' + capcalera +
+      '<div class="que">Sessi&oacute; confirmada</div>' +
+      '<div class="det">' + ent.minuts + ' min &middot; c&agrave;rrega ' + ent.carrega + '</div>' +
+      '<button type="button" class="despres" id="avui-planificar">' +
+        'Planificar la setmana &rarr;</button>' +
+    '</div>';
+  }
+
+  if (ent && ent.estat === 'previst') {
+    return '<div class="avui">' + capcalera +
+      '<div class="que">Confirma la sessi&oacute; d&rsquo;avui</div>' +
+      '<div class="det">Tens ' + ent.minuts + ' min plantejats. En acabar, canvia ' +
+        'el que calgui i envia.</div>' +
+      '<button type="button" class="btn" id="avui-boto">Confirmar la sessi&oacute;</button>' +
+      '<button type="button" class="despres" id="avui-planificar">' +
+        'Planificar la setmana &rarr;</button>' +
+    '</div>';
+  }
+
+  if (capDeSetmana) {
+    return '<div class="avui calma">' + capcalera +
+      '<div class="que">Heu jugat avui?</div>' +
+      '<div class="det">Si hi ha hagut partit, entra els minuts de cada jugadora. ' +
+        'Si no, no has de fer res.</div>' +
+      '<button type="button" class="btn secundari" id="avui-partit">Entrar el partit</button>' +
+      '<button type="button" class="despres" id="avui-planificar">' +
+        'Planificar la setmana &rarr;</button>' +
+    '</div>';
+  }
+
+  return '<div class="avui calma">' + capcalera +
+    '<div class="que">Avui no tens res plantejat</div>' +
+    '<div class="det">Si heu entrenat, munta la sessi&oacute; ara. Si era dia de descans, ' +
+      'no has de fer res.</div>' +
+    '<button type="button" class="btn secundari" id="avui-boto">' +
+      'Entrar l&rsquo;entrenament d&rsquo;avui</button>' +
+    '<button type="button" class="despres" id="avui-planificar">' +
+      'Planificar la setmana &rarr;</button>' +
+  '</div>';
+}
+
+function pintaPanellNou() {
+  if (informesEquip === null) informesEquip = informesDeCopia(CLAUS.informesEquip);
+  const equips = equipsDelPanell();
+  if (equipPanell && equips.indexOf(equipPanell) === -1) equipPanell = '';
+  const visibles = jugadoresVisibles();
+  const diesEsperats = diesComptats(visibles);
+  const c = complimentDe(visibles, diesEsperats);
+
+  const u = panell.usuari || {};
+  const seus = (u.equips || []).join(', ');
+  const copia = llegeix(CLAUS.panell, null);
+
+  const max = Math.max.apply(null, visibles.map((j) =>
+    Math.max.apply(null, j.dies.map((d) => d.carrega || 0).concat([0]))).concat([1]));
+
+  /* ---- la llista unica ---- */
+  const llista = quiNecessitaUllada(visibles, diesEsperats);
+  const MAX_VISIBLES = 6;
+  const targetes = llista.length
+    ? llista.map((f, i) =>
+        '<button type="button" class="fitxa-al' +
+            (f.nivell === 'roja' ? ' roja' : (f.nivell === 'calma' ? ' calma' : '')) +
+            (i >= MAX_VISIBLES ? ' extra amagat' : '') +
+            '" data-fitxa="' + esc(f.id) + '">' +
+          '<span class="dalt"><span class="qui">' + esc(f.nom) + '</span>' +
+            (f.marca ? '<span class="estat">' + esc(f.marca) + '</span>' : '') +
+          '</span>' +
+          '<span style="display:block">' +
+            f.senyals.map((s) => '<span class="senyal' + (s.fort ? ' r' : '') + '">' +
+              esc(s.text) + '</span>').join('') +
+          '</span>' +
+          (f.nota ? '<span class="qui-ho-te">' + esc(f.nota) + '</span>' : '') +
+        '</button>').join('') +
+      (llista.length > MAX_VISIBLES
+        ? '<button type="button" class="chip" id="mes-ullada" style="margin-top:4px">' +
+          'Veure les ' + (llista.length - MAX_VISIBLES) + ' restants</button>'
+        : '')
+    : '<p class="meta" style="margin:0">Cap jugadora demana un cop d&rsquo;ull' +
+      (equipPanell ? ' al ' + esc(equipPanell) : '') + ' aquesta setmana.</p>';
+
+  /* ---- la graella ---- */
+  const capsDies = panell.dies.map((d) =>
+    '<th' + (diesEsperats.indexOf(d) !== -1 ? ' class="dia-entreno"' : '') + '>' +
+    esc(diaCurt(d)) + '<br>' + esc(d.slice(8, 10)) + '</th>').join('');
+
+  const files = visibles.map((j) => {
+    const v = variacio(j.ratio);
+    const alt = j.ratio !== null && j.ratio > panell.llindar;
+    const txt = v === null ? '—' : (v > 0 ? '+' + v : (v < 0 ? '−' + Math.abs(v) : '0')) + '%';
+    const titol = v === null ? (j.motiu_ratio || 'sense referència')
+      : 'setmana ' + j.carrega_setmana + ' · mitjana de les 3 anteriors ' + j.mitjana_previa;
+    const elsSeus = equipsDe(j);
+    const etiqueta = elsSeus.length > 1
+      ? '<span class="equips-jug">' + esc(elsSeus.join(' · ')) + '</span>' : '';
+
+    return '<tr><td class="nom"><button type="button" class="chip" data-fitxa="' + esc(j.id) +
+        '" style="min-height:34px">' +
+        (j.dorsal ? '<b>' + esc(j.dorsal) + '</b> ' : '') + esc(j.nom) + etiqueta + '</button></td>' +
+      j.dies.map((d) => {
+        const te = d.carrega !== null && d.carrega !== undefined;
+        return '<td class="cel' + (te ? ' plena' : ' buida') + (d.baixa ? ' de-baixa' : '') + '"' +
+          ' style="' + (te ? colorCarregaNou(d.carrega, max) : '') + '"' +
+          ' data-jug="' + esc(j.id) + '" data-dia="' + esc(d.data) + '">' +
+          (d.baixa ? '·' : '') +
+          (d.molestia ? '<span class="punt-mol"></span>' : '') +
+        '</td>';
+      }).join('') +
+      '<td class="variacio ' + (v === null ? 'neutre' : (alt ? 'alt' : (v <= -25 ? 'baix' : 'normal'))) + '"' +
+        ' title="' + esc(titol) + '">' + txt + '</td></tr>';
+  }).join('');
+
+  /* ---- la pantalla ---- */
+  $('#contingut').innerHTML =
+    '<div class="panell-nou">' +
+
+    '<p class="meta" style="margin:0 0 4px">' + esc(u.nom || '') +
+      (u.rol === 'director' ? ' · tots els equips' : (seus ? ' · ' + esc(seus) : '')) +
+      ' · setmana del ' + esc(formatDia(panell.setmana)) + '</p>' +
+    (panellDeCache
+      ? '<p class="meta" style="margin:0 0 10px; color:var(--avis)">Dades ' +
+        (copia && copia.ts ? faQuant(copia.ts) : 'd&#39;abans') + ' · actualitzant…</p>'
+      : '<div style="height:8px"></div>') +
+
+    (equips.length > 1
+      ? '<div class="filtres-equip">' +
+          '<button type="button" class="chip" data-equip="" aria-pressed="' + (!equipPanell) + '">Tots</button>' +
+          equips.map((e) => '<button type="button" class="chip" data-equip="' + esc(e) + '"' +
+            ' aria-pressed="' + (equipPanell === e) + '">' + esc(e) + '</button>').join('') +
+        '</div>'
+      : '') +
+
+    blocAvuiPanell() +
+
+    '<div class="card"><div class="eyebrow">Qui necessita un cop d&rsquo;ull</div>' +
+      '<div style="margin-top:10px">' + targetes + '</div>' +
+      (llista.length
+        ? '<p class="meta" style="margin:4px 0 0">Toca una targeta per obrir la fitxa.</p>'
+        : '') +
+    '</div>' +
+
+    '<div class="card"><div class="eyebrow">La setmana</div>' +
+      '<div class="graella-embolcall" style="margin-top:10px">' +
+        '<table class="graella"><thead><tr><th></th>' + capsDies +
+          '<th title="Respecte la mitjana de les 3 setmanes anteriors">vs<br>normal</th></tr></thead>' +
+        '<tbody>' + (files || '<tr><td class="nom">Cap jugadora</td></tr>') + '</tbody></table>' +
+      '</div>' +
+      '<details class="plegable" style="margin:12px 0 0">' +
+        '<summary><span class="eyebrow">Qu&egrave; vol dir aix&ograve;</span>' +
+          '<span class="quantes">quatre codis</span></summary>' +
+        '<div class="llegenda">' +
+          '<div><span class="mostra" style="background:rgba(var(--carrega-rgb),.62)"></span>' +
+            'La c&agrave;rrega del dia. Com m&eacute;s enc&egrave;s, m&eacute;s dura va ser, ' +
+            'comparada amb la resta de la graella.</div>' +
+          '<div><span class="mostra" style="background:rgba(var(--carrega-rgb),.30)">' +
+            '<span class="punt-mol"></span></span>' +
+            'Aquell dia va dir alguna cosa. Toca la cel&middot;la i ho veur&agrave;s.</div>' +
+          '<div><span class="mostra" style="background:var(--gris-fons)">·</span>' +
+            'Era de baixa. Una cel&middot;la del tot buida vol dir que no va contestar.</div>' +
+          '<div><span class="mostra" style="font-size:11px; display:grid; place-items:center">' +
+            '+12%</span>' +
+            'La setmana de cada jugadora contra la mitjana de les seves tres anteriors, ' +
+            'no contra la resta de l&rsquo;equip.</div>' +
+        '</div>' +
+      '</details>' +
+    '</div>' +
+
+    '<details class="plegable" style="margin-bottom:14px">' +
+      '<summary><span class="eyebrow">M&eacute;s</span>' +
+        '<span class="quantes">' +
+          (c.sense.length ? c.sense.length + ' sense resposta' : 'planificar, partit…') +
+        '</span></summary>' +
+      '<div class="mes-llista">' +
+        '<button type="button" class="enll" id="mes-planificar">' +
+          '<span class="ic">&#128197;</span> Planificar la setmana</button>' +
+        '<button type="button" class="enll" id="mes-partit">' +
+          '<span class="ic">&#127936;</span> Dia de partit</button>' +
+        (esDirector()
+          ? '<button type="button" class="enll" id="mes-resum">' +
+              '<span class="ic">&#128202;</span> Resum de sessions</button>' +
+            (CONFIG.API_INFORMES
+              ? '<button type="button" class="enll" id="mes-informes">' +
+                '<span class="ic">&#128196;</span> Generar informes</button>' : '')
+          : '') +
+        (informesEquip && informesEquip.length
+          ? '<button type="button" class="enll" id="mes-inf-equip">' +
+            '<span class="ic">&#128196;</span> Informes de l&rsquo;equip</button>' : '') +
+        '<div class="mes-setm">' +
+          '<button type="button" class="chip" id="setm-ant">&larr;</button>' +
+          '<span class="meta">Setmana del ' + esc(formatDia(panell.setmana)) + '</span>' +
+          '<button type="button" class="chip" id="setm-seg">&rarr;</button>' +
+        '</div>' +
+        '<p class="meta" style="margin:2px 2px 0">Dies comptats aquesta setmana: ' +
+          (diesEsperats.length
+            ? diesEsperats.map((d) => esc(diaCurt(d)) + ' ' + esc(d.slice(8, 10))).join(', ')
+            : 'cap encara') + '.' +
+          (c.sense.length
+            ? '<br><b>Sense cap resposta:</b> ' + esc(c.sense.join(', '))
+            : '') + '</p>' +
+        '<button type="button" class="enll" id="surt-staff">Sortir del panell</button>' +
+      '</div>' +
+    '</details>' +
+
+    '</div>';
+
+  /* ---- els botons ---- */
+  const toast = () => avisa('Aix&ograve; encara no hi &eacute;s');
+
+  if ($('#mes-ullada')) {
+    $('#mes-ullada').addEventListener('click', () => {
+      $$('#contingut .fitxa-al.extra').forEach((x) => x.classList.remove('amagat'));
+      $('#mes-ullada').classList.add('amagat');
+    });
+  }
+  if ($('#avui-boto')) $('#avui-boto').addEventListener('click', () => ves('#/planificar'));
+  if ($('#avui-planificar')) $('#avui-planificar').addEventListener('click', () => ves('#/planificar'));
+  if ($('#avui-partit')) $('#avui-partit').addEventListener('click', () => ves('#/partit-staff'));
+  if ($('#mes-planificar')) $('#mes-planificar').addEventListener('click', () => ves('#/planificar'));
+  if ($('#mes-partit')) $('#mes-partit').addEventListener('click', () => ves('#/partit-staff'));
+  if ($('#mes-resum')) $('#mes-resum').addEventListener('click', () => { resum = null; ves('#/resum-partits'); });
+  if ($('#mes-informes')) $('#mes-informes').addEventListener('click', () => ves('#/informes'));
+  if ($('#mes-inf-equip')) $('#mes-inf-equip').addEventListener('click', () => ves('#/informes-equip'));
+  if ($('#surt-staff')) $('#surt-staff').addEventListener('click', surtDeTot);
+
+  demanaInformes('informesEquip', CLAUS.informesEquip, (l) => { informesEquip = l; });
+
+  $$('#contingut [data-equip]').forEach((b) => b.addEventListener('click', () => {
+    amagaDetall();
+    equipPanell = b.getAttribute('data-equip');
+    pintaPanell();
+  }));
+
+  $$('#contingut [data-fitxa]').forEach((b) =>
+    b.addEventListener('click', () => ves('#/fitxa/' + b.getAttribute('data-fitxa'))));
+
+  // El detall de la cel·la: el mateix que al panell de sempre.
+  $$('#contingut td.cel[data-jug]').forEach((td) => td.addEventListener('click', () =>
+    obreDetallCella(td, visibles)));
+
+  const vesSetmana = (n) => {
+    amagaDetall();
+    panell = null;
+    setmanaPanell = sumaDies(setmanaPanell, n);
+    pintaPanell();
+  };
+  $('#setm-ant').addEventListener('click', () => vesSetmana(-7));
+  $('#setm-seg').addEventListener('click', () => vesSetmana(7));
+}
+
+/* La carrega amb escala propia, separada del magenta del club, que ja vol
+   dir "triat" i "boto principal". Nomes la fa servir el panell nou: el de
+   sempre es queda amb el magenta fins que tothom tingui aquest. */
+function colorCarregaNou(v, max) {
+  if (v === null || v === undefined) return '';
+  const p = max > 0 ? v / max : 0;
+  return 'background:rgba(var(--carrega-rgb),' + (0.16 + p * 0.64).toFixed(2) + ');';
+}
+
+
+function obreDetallCella(td, visibles) {
+  const j = visibles.filter((x) => x.id === td.getAttribute('data-jug'))[0];
+  const d = j ? j.dies.filter((x) => x.data === td.getAttribute('data-dia'))[0] : null;
+  if (!d) return;
+  const trossos = [esc(j.nom) + ' · ' + esc(diaCurt(d.data)) + ' ' + esc(formatDia(d.data))];
+  if (d.carrega !== null && d.carrega !== undefined) {
+    trossos.push('càrrega <b>' + Math.round(d.carrega) + '</b>' +
+      (d.tipus_sessio ? ' · ' + esc(d.tipus_sessio) : '') +
+      (d.te_partit ? ' · partit ' + Math.round(d.carrega_partit || 0) : ''));
+  } else if (d.te_abans) {
+    trossos.push('va contestar abans, però no després');
+  } else {
+    trossos.push('sense resposta');
+  }
+  if (d.fatiga) trossos.push('cansament ' + d.fatiga + '/5');
+  if (d.son) trossos.push('son ' + d.son + '/5');
+  if (d.molestia) {
+    const on = (d.zona || 'zona sense indicar') +
+      (d.dolor !== null && d.dolor !== '' && d.dolor !== undefined ? ' ' + d.dolor + '/10' : '');
+    trossos.push(d.limita
+      ? '<b style="color:var(--vermell)">' + esc(on) + ' &mdash; la limita</b>'
+      : esc(on));
+  }
+  // El que va escriure ella. Fins ara només es veia si aquell dia havia
+  // declarat una molèstia, i la resta es quedava al full sense llegir.
+  const seus = (d.comentaris || [])
+    .map((c) => '<span class="diu"><b>' + esc(MOMENTS[c.moment] || c.moment) + ':</b> ' +
+                esc(c.text) + '</span>').join('');
+
+  $('#detall-cel').innerHTML =
+    '<span class="info">' + trossos.join(' — ') + '</span>' + seus +
+    '<button type="button" class="tanca" id="tanca-detall" aria-label="Tancar">×</button>';
+  $('#detall-cel').classList.remove('amagat');
+  $('#tanca-detall').addEventListener('click', amagaDetall);
+  $$('#contingut td.cel.triada').forEach((x) => x.classList.remove('triada'));
+  td.classList.add('triada');
+}
+
 function pintaPanell() {
   if (!esStaff()) { ves('#/inici'); return; }
   $('#titol').textContent = 'Panell';
@@ -1438,6 +1866,11 @@ function pintaPanell() {
       });
     return;
   }
+
+  /* Qui esta provant les novetats veu el panell nou; la resta, el de
+     sempre, que no s'ha tocat. Va aqui i no a dalt perque les dades ja
+     hi han de ser: tots dos pinten sobre el mateix 'panell'. */
+  if (esProva()) { pintaPanellNou(); return; }
 
   if (informesEquip === null) informesEquip = informesDeCopia(CLAUS.informesEquip);
   const equips = equipsDelPanell();
@@ -1679,43 +2112,8 @@ function pintaPanell() {
   }));
 
   // El número surt tocant la cel·la: a la graella només hi ha la forma.
-  $$('#contingut td.cel[data-jug]').forEach((td) => td.addEventListener('click', () => {
-    const j = visibles.filter((x) => x.id === td.getAttribute('data-jug'))[0];
-    const d = j ? j.dies.filter((x) => x.data === td.getAttribute('data-dia'))[0] : null;
-    if (!d) return;
-    const trossos = [esc(j.nom) + ' · ' + esc(diaCurt(d.data)) + ' ' + esc(formatDia(d.data))];
-    if (d.carrega !== null && d.carrega !== undefined) {
-      trossos.push('càrrega <b>' + Math.round(d.carrega) + '</b>' +
-        (d.tipus_sessio ? ' · ' + esc(d.tipus_sessio) : '') +
-        (d.te_partit ? ' · partit ' + Math.round(d.carrega_partit || 0) : ''));
-    } else if (d.te_abans) {
-      trossos.push('va contestar abans, però no després');
-    } else {
-      trossos.push('sense resposta');
-    }
-    if (d.fatiga) trossos.push('cansament ' + d.fatiga + '/5');
-    if (d.son) trossos.push('son ' + d.son + '/5');
-    if (d.molestia) {
-      const on = (d.zona || 'zona sense indicar') +
-        (d.dolor !== null && d.dolor !== '' && d.dolor !== undefined ? ' ' + d.dolor + '/10' : '');
-      trossos.push(d.limita
-        ? '<b style="color:var(--vermell)">' + esc(on) + ' &mdash; la limita</b>'
-        : esc(on));
-    }
-    // El que va escriure ella. Fins ara només es veia si aquell dia havia
-    // declarat una molèstia, i la resta es quedava al full sense llegir.
-    const seus = (d.comentaris || [])
-      .map((c) => '<span class="diu"><b>' + esc(MOMENTS[c.moment] || c.moment) + ':</b> ' +
-                  esc(c.text) + '</span>').join('');
-
-    $('#detall-cel').innerHTML =
-      '<span class="info">' + trossos.join(' — ') + '</span>' + seus +
-      '<button type="button" class="tanca" id="tanca-detall" aria-label="Tancar">×</button>';
-    $('#detall-cel').classList.remove('amagat');
-    $('#tanca-detall').addEventListener('click', amagaDetall);
-    $$('#contingut td.cel.triada').forEach((x) => x.classList.remove('triada'));
-    td.classList.add('triada');
-  }));
+  $$('#contingut td.cel[data-jug]').forEach((td) => td.addEventListener('click', () =>
+    obreDetallCella(td, visibles)));
 
   const vesSetmana = (n) => {
     amagaDetall();
