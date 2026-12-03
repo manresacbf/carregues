@@ -73,6 +73,10 @@
      desapareixerien. */
   :root[data-tema="clar"] svg.cos .decor{fill:rgba(0,0,0,.03); stroke:rgba(0,0,0,.13);}
   :root[data-tema="clar"] svg.cos .zona{fill:rgba(0,0,0,.06); stroke:rgba(0,0,0,.28);}
+  /* La zona triada ha de seguir sent magenta. Sense aquesta linia, la regla
+     de sobre se la menjava -- es mes especifica -- i en mode clar la
+     jugadora no veia quina zona havia tocat. */
+  :root[data-tema="clar"] svg.cos .zona[aria-pressed="true"]{fill:var(--pink); stroke:var(--pink);}
   :root[data-tema="clar"] svg.cos .ull{fill:rgba(0,0,0,.45);}
   :root[data-tema="clar"] .barra{background:rgba(243,245,248,.94);}
   :root[data-tema="clar"] table.graella td.cel.de-baixa{background:rgba(0,0,0,.05);}

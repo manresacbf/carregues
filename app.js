@@ -72,7 +72,7 @@ const DIES_CURT = ['dl', 'dm', 'dc', 'dj', 'dv', 'ds', 'dg'];
 /* La versio que s'esta executant. Ha de coincidir amb VERSIO del
    service-worker.js: es l'unica manera de saber, des del telefon, si l'app
    ja s'ha refrescat. */
-const VERSIO_APP = 'v47';
+const VERSIO_APP = 'v48';
 
 const CLAUS = {
   sessio: 'carregues.sessio',
@@ -1652,7 +1652,10 @@ function pintaBotoTema() {
   const boto = $('#tema');
   if (!boto) return;
   // Nomes per als provadors: la resta no l'ha de veure.
-  boto.classList.toggle('amagat', !esProva());
+  /* El veuen les jugadores i els entrenadors que proven les novetats. Als
+     altres entrenadors encara no, perquè fins al gener no els ha de canviar
+     res; és una línia, el dia que es vulgui. */
+  boto.classList.toggle('amagat', esStaff() && !esProva());
   const clar = temaTriat() === 'clar';
   boto.textContent = clar ? '◑' : '◐';
   boto.setAttribute('aria-label', clar ? 'Passar al fons fosc' : 'Passar al fons clar');
