@@ -103,6 +103,18 @@ var FULLS = {
      pes     la carrega per minut.
      bonus   quant se suma al pes si l'entrenador el marca competitiu.
              0 vol dir que aquell exercici no pot ser-ho. */
+  /* Que s'ha decidit fer amb l'alerta d'una jugadora. Una fila per
+     decisio: qui se n'ocupa, qui ho ha dit i quan. No es modifica mai cap
+     fila; si cal canviar de parer, se'n posa una de nova i mana la mes
+     recent. Aixi queda el rastre de tot el que s'ha anat fent. */
+  alertes: {
+    nom: 'Alertes',
+    clau: 'id',
+    capcalera: ['id', 'data', 'id_jugadora', 'nom_jugadora', 'equip',
+                'opcio', 'qui', 'nota', 'senyals', 'timestamp'],
+    text: ['id', 'data', 'id_jugadora', 'opcio', 'timestamp']
+  },
+
   exercicis: {
     nom: 'Exercicis',
     clau: 'id',
@@ -187,6 +199,12 @@ var CONFIG_INICIAL = [
      tocar codi ni publicar res. */
   ['mail_dt', ''],
   ['mail_coordinador', ''],
+
+  /* Dies que una decisio sobre una alerta segueix comptant. Passat aquest
+     temps, si la jugadora torna a tenir senyals es tracta com una cosa
+     nova i no pas com la de fa un mes. Catorze es un punt de partida, no
+     una veritat: es canvia aqui. */
+  ['dies_alerta_oberta', '14'],
 
   // Minuts que es posen en afegir un exercici a una sessio.
   ['minuts_exercici', '10']
@@ -464,7 +482,10 @@ function provaMuntatge() {
     var filesU = shU.getRange(2, 1, shU.getLastRow() - 1, capsU.length).getValues();
     var provadors = [];
     filesU.forEach(function (f) {
-      if (iProva >= 0 && siNo_(f[iProva]) === 'si') {
+      // esSi_ i no siNo_: siNo_ torna 'SI' en majuscules i la comparacio
+      // amb minuscules no s'acomplia mai, aixi que aquesta comprovacio
+      // deia "cap encara" encara que el full estigues ben posat.
+      if (iProva >= 0 && esSi_(f[iProva])) {
         provadors.push(text_(f[iNom]) + ' (' + (text_(f[iEq]) || 'sense equip') + ')');
       }
     });
@@ -1952,6 +1973,239 @@ function esborraEntrenamentDeProva_(data, equip) {
 }
 
 /* ------------------------------------------------------------------ *
+ *  Que es fa amb una alerta                                            *
+ * ------------------------------------------------------------------ */
+
+/* Les alertes es calculen de zero cada cop que s'obre el panell, a partir
+   del que han contestat les jugadores. No son files: son el resultat d'una
+   suma. Per aixo, per poder dir "d'aquesta ja se n'ocupa algu", cal
+   guardar la DECISIO en un altre lloc, i aquest lloc es la pestanya
+   Alertes.
+
+   El model es el minim que fa falta: una fila cada cop que algu decideix
+   que es fa amb una jugadora. La targeta ensenya la decisio mes recent si
+   es de fa menys de dies_alerta_oberta. No hi ha estats oberts ni tancats,
+   perque no calen: si la jugadora deixa de tenir senyals, deixa de sortir
+   a la llista i la decisio s'oblida sola. */
+
+var OPCIONS_ALERTA = {
+  jo:    { nom: 'Ho gestiono jo',      fet: 'Ho gestiona',          correu: 'cap' },
+  fisio: { nom: 'Necessita fisio',     fet: 'Demanada la fisio',    correu: 'dt' },
+  coord: { nom: 'Avisar coordinació',  fet: 'Avisada la coordinació', correu: 'tots' }
+};
+
+
+function desaAlerta_(p, usuari) {
+  var idJ = text_(p.id_jugadora);
+  var opcio = text_(p.opcio);
+
+  if (!idJ) return json_({ ok: false, error: 'Falta la jugadora.' });
+  if (!OPCIONS_ALERTA[opcio]) return json_({ ok: false, error: 'Opcio no valida: ' + opcio });
+
+  // Nomes sobre jugadores que aquest usuari pot veure.
+  var j = jugadores_('', false).filter(function (x) { return x.id === idJ; })[0];
+  if (!j) return json_({ ok: false, error: 'No hi ha cap jugadora amb aquest id.' });
+  var permesos = equipsPermesos_(usuari);
+  if (permesos && !teAlgunEquip_(j.equips, permesos)) {
+    return json_({ ok: false, error: "Aquesta jugadora no es del teu equip." });
+  }
+
+  var nota = text_(p.nota);
+  if (nota.length > 500) nota = nota.slice(0, 500);
+
+  var sh = full_('alertes');
+  var caps = capcalera_(sh);
+  var fila = {
+    id: Utilities.getUuid(),
+    data: avuiISO_(),
+    id_jugadora: idJ,
+    nom_jugadora: j.nom,
+    equip: j.equip,
+    opcio: opcio,
+    qui: usuari ? usuari.nom : '',
+    nota: nota,
+    senyals: text_(p.senyals).slice(0, 500),
+    timestamp: new Date().toISOString()
+  };
+  var valors = caps.map(function (c) { return fila[c] === undefined ? '' : fila[c]; });
+  sh.getRange(sh.getLastRow() + 1, 1, 1, caps.length).setValues([valors]);
+
+  /* El correu va DESPRES d'escriure la fila: si falla l'enviament, la
+     decisio ja ha quedat guardada i l'entrenador no l'ha de tornar a
+     prendre. Val mes un correu perdut que una decisio perduda. */
+  var avis = enviaCorreuAlerta_(fila);
+
+  return json_({ ok: true, data: {
+    id: fila.id, data: fila.data, opcio: opcio,
+    fet: OPCIONS_ALERTA[opcio].fet, qui: fila.qui,
+    correu: avis
+  }});
+}
+
+
+/** Envia el correu si l'opcio en demana. Torna que ha passat, per poder-ho
+ *  dir a l'entrenador sense mentir-li. */
+function enviaCorreuAlerta_(fila) {
+  var o = OPCIONS_ALERTA[fila.opcio];
+  if (!o || o.correu === 'cap') return 'no en calia cap';
+
+  var conf = configuracio_();
+  var dest = [];
+  if (text_(conf.mail_dt)) dest.push(text_(conf.mail_dt));
+  if (o.correu === 'tots' && text_(conf.mail_coordinador)) {
+    dest.push(text_(conf.mail_coordinador));
+  }
+  if (!dest.length) return 'no hi ha cap adreca posada al Config';
+
+  var assumpte = '[Carregues] ' + fila.nom_jugadora + ' — ' + o.nom;
+  var cos =
+    fila.nom_jugadora + ' (' + fila.equip + ')\n' +
+    o.nom + '\n\n' +
+    (fila.senyals ? 'Que li passa:\n' + fila.senyals + '\n\n' : '') +
+    (fila.nota ? 'Nota de ' + fila.qui + ':\n' + fila.nota + '\n\n' : '') +
+    'Ho ha enviat ' + fila.qui + ' el ' + fila.data + '.\n\n' +
+    '--\nApp de carregues del Manresa CBF. Aquest correu s\'envia sol quan un ' +
+    'entrenador decideix que cal fer amb una alerta.';
+
+  try {
+    MailApp.sendEmail({ to: dest.join(','), subject: assumpte, body: cos });
+    return 'enviat a ' + dest.length + (dest.length === 1 ? ' adreca' : ' adreces');
+  } catch (err) {
+    // No es llenca l'error: la fila ja hi es i el que s'ha decidit val.
+    return 'NO s\'ha pogut enviar (' + (err && err.message ? err.message : err) + ')';
+  }
+}
+
+
+/** La decisio mes recent de cada jugadora, si encara compta.
+ *  Clau: l'id de la jugadora. */
+function gestionsDAlertes_(dies) {
+  var out = {};
+  var limit = sumaDies_(avuiISO_(), -Math.abs(dies || 14));
+  try {
+    files_('alertes').forEach(function (f) {
+      var d = dataISO_(f.data);
+      if (!d || d < limit) return;
+      var idJ = text_(f.id_jugadora);
+      if (!idJ) return;
+      var o = OPCIONS_ALERTA[text_(f.opcio)];
+      // Es queda la mes recent; si empaten el dia, la ultima escrita.
+      if (out[idJ] && out[idJ].data > d) return;
+      out[idJ] = {
+        data: d,
+        opcio: text_(f.opcio),
+        fet: o ? o.fet : text_(f.opcio),
+        qui: text_(f.qui),
+        nota: text_(f.nota),
+        dies: diesEntre_(d, avuiISO_())
+      };
+    });
+  } catch (err) { /* encara sense pestanya */ }
+  return out;
+}
+
+/* Prova d'anada i tornada de desaAlerta_ i gestionsDAlertes_.
+   Escriu decisions de mentida sobre la PRIMERA jugadora del full, les
+   torna a llegir i DESPRES les esborra. No envia cap correu: fa servir
+   l'opcio 'jo', que per disseny no n'envia cap.
+
+   S'executa a ma des de l'editor. */
+function provaAlertes() {
+  var out = [];
+  var problemes = 0;
+  function diu(ok, t) { out.push((ok ? 'BE   ' : 'MAL  ') + t); if (!ok) problemes++; }
+
+  var posades = [];
+  try {
+    var jugs = jugadores_('', true);
+    if (!jugs.length) { Logger.log('MAL  No hi ha cap jugadora activa al full.'); return; }
+    var j = jugs[0];
+    var jo = { nom: 'Prova automatica', rol: 'director', equips: [], prova: true };
+
+    // ---- desar una decisio ----
+    var r = JSON.parse(desaAlerta_({
+      id_jugadora: j.id, opcio: 'jo', nota: 'Nota de prova, s\'esborra sola.',
+      senyals: 'Dolor que limita - prova'
+    }, jo).getContent());
+    diu(r.ok === true, 'desaAlerta_ ha anat be' + (r.ok ? '' : ': ' + r.error));
+    if (!r.ok) { Logger.log(out.join('\n')); return; }
+    posades.push(r.data.id);
+    diu(r.data.fet === 'Ho gestiona', 'text de l\'estat: ' + r.data.fet);
+    diu(r.data.correu === 'no en calia cap', 'correu: ' + r.data.correu);
+
+    // ---- tornar-la a llegir ----
+    var g = gestionsDAlertes_(14);
+    diu(!!g[j.id], 'la gestio hi es, per a ' + j.nom);
+    if (g[j.id]) {
+      diu(g[j.id].opcio === 'jo', '  opcio: ' + g[j.id].opcio);
+      diu(g[j.id].qui === 'Prova automatica', '  qui: ' + g[j.id].qui);
+      diu(g[j.id].dies === 0, '  dies: ' + g[j.id].dies + ' (esperat 0, es d\'avui)');
+    }
+
+    // ---- canviar de parer: mana la mes recent ----
+    var r2 = JSON.parse(desaAlerta_({
+      id_jugadora: j.id, opcio: 'fisio', nota: '', senyals: 'prova 2'
+    }, jo).getContent());
+    diu(r2.ok === true, 'segona decisio desada');
+    if (r2.ok) {
+      posades.push(r2.data.id);
+      var g2 = gestionsDAlertes_(14);
+      diu(g2[j.id] && g2[j.id].opcio === 'fisio',
+          'mana la mes recent: ' + (g2[j.id] ? g2[j.id].opcio : '?'));
+      diu(String(r2.data.correu).indexOf('enviat') === 0 ||
+          String(r2.data.correu).indexOf('no hi ha cap adreca') === 0,
+          'intent de correu: ' + r2.data.correu);
+    }
+
+    // ---- la finestra de dies ----
+    var g0 = gestionsDAlertes_(0);
+    diu(!!g0[j.id], 'amb finestra 0 encara compta (es d\'avui)');
+
+    // ---- el que ha de rebutjar ----
+    var mal1 = JSON.parse(desaAlerta_({ id_jugadora: j.id, opcio: 'inventada' }, jo).getContent());
+    diu(mal1.ok === false, 'rebutja una opcio que no existeix');
+    var mal2 = JSON.parse(desaAlerta_({ id_jugadora: 'no-existeix', opcio: 'jo' }, jo).getContent());
+    diu(mal2.ok === false, 'rebutja una jugadora que no hi es');
+    var mal3 = JSON.parse(desaAlerta_({ id_jugadora: j.id, opcio: 'jo' },
+      { nom: 'D\'un altre equip', rol: 'entrenador', equips: ['~cap~'], prova: true }).getContent());
+    diu(mal3.ok === false, 'rebutja una jugadora que no es del seu equip');
+
+  } catch (err) {
+    diu(false, 'ha petat: ' + (err && err.message ? err.message : err));
+  }
+
+  // ---- netejar ----
+  try {
+    var fora = esborraAlertesDeProva_(posades);
+    out.push('');
+    out.push('Netejat: ' + fora + ' fila/es de prova de la pestanya Alertes.');
+  } catch (err2) {
+    out.push('');
+    out.push('ATENCIO: no he pogut esborrar les files de prova (' + err2 + ').');
+    problemes++;
+  }
+
+  out.push(problemes ? '>>> ' + problemes + ' cosa/es per mirar' : '>>> TOT BE');
+  Logger.log(out.join('\n'));
+}
+
+
+/** Treu de la pestanya Alertes les files que ha escrit la prova. */
+function esborraAlertesDeProva_(ids) {
+  if (!ids || !ids.length) return 0;
+  var sh = full_('alertes');
+  var caps = capcalera_(sh);
+  var iId = caps.indexOf('id');
+  if (iId === -1 || sh.getLastRow() < 2) return 0;
+  var dades = sh.getRange(2, iId + 1, sh.getLastRow() - 1, 1).getValues();
+  var fora = 0;
+  for (var i = dades.length - 1; i >= 0; i--) {
+    if (ids.indexOf(text_(dades[i][0])) !== -1) { sh.deleteRow(i + 2); fora++; }
+  }
+  return fora;
+}
+
+/* ------------------------------------------------------------------ *
  *  Panell del cos tecnic                                              *
  * ------------------------------------------------------------------ */
 
@@ -2162,6 +2416,11 @@ function getPanell_(equip, dilluns, usuari) {
          s'obre el planificador, i aleshores ja es demana alla. */
       entrenaments: (usuari && usuari.prova)
         ? entrenamentsDeLaSetmana_(permesos, dies[0], dies[6])
+        : null,
+      /* Que s'ha decidit fer amb cada jugadora, perque la targeta pugui
+         dir "ja se n'ocupa algu" en comptes de tornar a cridar cada dia. */
+      gestions: (usuari && usuari.prova)
+        ? gestionsDAlertes_(num_(conf.dies_alerta_oberta) || 14)
         : null
     }
   });
@@ -2331,7 +2590,7 @@ function doPost(e) {
     if (!usuari) return json_({ ok: false, error: 'CODI' });
 
     if (action === 'saveSessio' || action === 'saveMinuts' ||
-        action === 'saveEntrenament') {
+        action === 'saveEntrenament' || action === 'saveAlerta') {
       var pany = LockService.getScriptLock();
       try {
         pany.waitLock(25000);
@@ -2342,6 +2601,7 @@ function doPost(e) {
       try {
         if (action === 'saveSessio') return desaSessio_(body.payload || {}, usuari);
         if (action === 'saveEntrenament') return desaEntrenament_(body.payload || {}, usuari);
+        if (action === 'saveAlerta') return desaAlerta_(body.payload || {}, usuari);
         return desaMinuts_(body.payload || {}, usuari);
       } finally {
         pany.releaseLock();

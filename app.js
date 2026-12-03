@@ -72,7 +72,7 @@ const DIES_CURT = ['dl', 'dm', 'dc', 'dj', 'dv', 'ds', 'dg'];
 /* La versio que s'esta executant. Ha de coincidir amb VERSIO del
    service-worker.js: es l'unica manera de saber, des del telefon, si l'app
    ja s'ha refrescat. */
-const VERSIO_APP = 'v42';
+const VERSIO_APP = 'v43';
 
 const CLAUS = {
   sessio: 'carregues.sessio',
@@ -496,7 +496,7 @@ function obreApp(hash) {
 }
 
 const VISTES_STAFF = ['panell', 'fitxa', 'partit-staff', 'entreno-staff', 'resum-partits',
-                      'informes', 'informes-equip', 'planificar', 'dia'];
+                      'informes', 'informes-equip', 'planificar', 'dia', 'alerta'];
 
 function ruta() {
   if (!sessio.codi) { pintaEntrada(); return; }
@@ -532,6 +532,7 @@ function ruta() {
   else if (r.vista === 'informes-equip') pintaInformesEquip();
   else if (r.vista === 'planificar') pintaPlanificar();
   else if (r.vista === 'dia') pintaDiaPla(r.id);
+  else if (r.vista === 'alerta') pintaAlertaStaff(r.id);
   else pintaInici();
 
   window.scrollTo(0, 0);
@@ -1538,8 +1539,23 @@ function quiNecessitaUllada(visibles, diesEsperats) {
                      (seus === 1 ? ' dia' : ' dies') + ' que han passat' });
   });
 
+  /* Si ja s'ha decidit que es fa amb ella, la targeta ho diu i deixa de
+     cridar: passa al final del seu nivell. Es el que fa que la llista
+     s'escuri sola en comptes de repetir-se igual cada dia. */
+  const gest = panell.gestions || {};
+  ordre.forEach((f) => {
+    const g = gest[f.id];
+    if (!g) return;
+    f.marca = 'En marxa';
+    f.enMarxa = true;
+    f.nota = g.fet + ' per ' + g.qui + ' \u00b7 ' +
+      (g.dies === 0 ? 'avui' : 'fa ' + g.dies + (g.dies === 1 ? ' dia' : ' dies')) +
+      (g.nota ? ' \u00b7 ' + g.nota : '');
+  });
+
   const rang = { roja: 0, taronja: 1, calma: 2 };
-  return ordre.sort((a, b) => rang[a.nivell] - rang[b.nivell]);
+  return ordre.sort((a, b) =>
+    (rang[a.nivell] * 2 + (a.enMarxa ? 1 : 0)) - (rang[b.nivell] * 2 + (b.enMarxa ? 1 : 0)));
 }
 
 /** Que toca fer ara. Un sol boto, el que toqui, i pot callar. */
@@ -1663,7 +1679,7 @@ function pintaPanellNou() {
         '<button type="button" class="fitxa-al' +
             (f.nivell === 'roja' ? ' roja' : (f.nivell === 'calma' ? ' calma' : '')) +
             (i >= MAX_VISIBLES ? ' extra amagat' : '') +
-            '" data-fitxa="' + esc(f.id) + '">' +
+            '" data-alerta="' + esc(f.id) + '">' +
           '<span class="dalt"><span class="qui">' + esc(f.nom) + '</span>' +
             (f.marca ? '<span class="estat">' + esc(f.marca) + '</span>' : '') +
           '</span>' +
@@ -1736,7 +1752,7 @@ function pintaPanellNou() {
     '<div class="card"><div class="eyebrow">Qui necessita un cop d&rsquo;ull</div>' +
       '<div style="margin-top:10px">' + targetes + '</div>' +
       (llista.length
-        ? '<p class="meta" style="margin:4px 0 0">Toca una targeta per obrir la fitxa.</p>'
+        ? '<p class="meta" style="margin:4px 0 0">Toca una targeta per dir qui se n&rsquo;ocupa.</p>'
         : '') +
     '</div>' +
 
@@ -1835,6 +1851,8 @@ function pintaPanellNou() {
 
   $$('#contingut [data-fitxa]').forEach((b) =>
     b.addEventListener('click', () => ves('#/fitxa/' + b.getAttribute('data-fitxa'))));
+  $$('#contingut [data-alerta]').forEach((b) =>
+    b.addEventListener('click', () => ves('#/alerta/' + b.getAttribute('data-alerta'))));
 
   // El detall de la cel·la: el mateix que al panell de sempre.
   $$('#contingut td.cel[data-jug]').forEach((td) => td.addEventListener('click', () =>
@@ -2306,6 +2324,159 @@ async function desaDiaPla(estat) {
     desantPla = false;
     pintaDiaPlaCos();
     $('#avis-dia').innerHTML = '<span style="color:var(--vermell)">No s&#39;ha pogut desar: ' +
+      esc(String(e && e.message ? e.message : e)) + '</span>';
+  }
+}
+
+
+/* ─────────────────────────────────────────────────────────────────────
+   14e. QUÈ ES FA AMB UNA ALERTA
+
+   Nomes per als qui proven les novetats. Tres opcions, perque ni la fisio
+   ni el preparador tenen app ni compte: tot passa pel director esportiu,
+   que es qui ho mou.
+
+   La decisio queda escrita al full amb nom i data, i la targeta deixa de
+   cridar cada dia: passa a dir qui se n'ocupa.
+   ───────────────────────────────────────────────────────────────────── */
+
+const OPCIONS_AL = [
+  { id: 'jo', nom: 'Ho gestiono jo',
+    que: 'Es queda a la teva app i a la del director esportiu. No s’envia cap correu.' },
+  { id: 'fisio', nom: 'Necessita fisio',
+    que: 'Correu al director esportiu, que és qui ho mou amb la fisio.' },
+  { id: 'coord', nom: 'Avisar coordinació',
+    que: 'Correu al director esportiu i al coordinador.' }
+];
+
+let alertaOberta = '';       // id de la jugadora
+let opcioAlerta = '';
+let notaAlerta = '';
+let enviantAlerta = false;
+
+/** La jugadora oberta, tal com surt a la llista del panell. */
+function fitxaDeLaUllada(id) {
+  if (!panell) return null;
+  const visibles = jugadoresVisibles();
+  const diesEsperats = diesComptats(visibles);
+  return quiNecessitaUllada(visibles, diesEsperats).filter((f) => f.id === id)[0] || null;
+}
+
+function pintaAlertaStaff(id) {
+  if (!esStaff() || !esProva()) { ves('#/panell'); return; }
+  if (!panell) { ves('#/panell'); return; }
+
+  const f = fitxaDeLaUllada(id);
+  if (!f) { ves('#/panell'); return; }
+  if (alertaOberta !== id) { alertaOberta = id; opcioAlerta = ''; }
+
+  $('#titol').textContent = 'Què hi fem';
+  pintaAlertaCos(f);
+}
+
+function pintaAlertaCos(f) {
+  const g = ((panell.gestions || {})[f.id]) || null;
+
+  const opcions = OPCIONS_AL.map((o) =>
+    '<button type="button" class="opcio' + (opcioAlerta === o.id ? ' triada' : '') +
+        '" data-opcio="' + o.id + '">' +
+      '<span class="t">' + esc(o.nom) +
+        (opcioAlerta === o.id ? '<span class="tic">&#10003;</span>' : '') + '</span>' +
+      '<span class="d">' + esc(o.que) + '</span>' +
+    '</button>').join('');
+
+  $('#contingut').innerHTML =
+    '<div class="panell-nou">' +
+
+    '<div class="card">' +
+      '<div style="border-left:4px solid ' +
+        (f.nivell === 'roja' ? 'var(--vermell)'
+          : (f.nivell === 'calma' ? 'var(--line)' : 'var(--avis)')) +
+        '; padding-left:11px">' +
+        '<div style="font-weight:700; font-size:16px">' + esc(f.nom) + '</div>' +
+        f.senyals.map((s) => '<span class="senyal' + (s.fort ? ' r' : '') + '">' +
+          esc(s.text) + '</span>').join('') +
+        (f.nota ? '<span class="qui-ho-te">' + esc(f.nota) + '</span>' : '') +
+      '</div>' +
+      '<button type="button" class="despres" id="ves-fitxa" style="text-align:left">' +
+        'Veure la seva fitxa &rarr;</button>' +
+    '</div>' +
+
+    (g
+      ? '<div class="avis-setm" style="margin-bottom:14px">Ja hi ha una decisi&oacute;: ' +
+        '<b>' + esc(g.fet) + '</b> per ' + esc(g.qui) + ', ' +
+        (g.dies === 0 ? 'avui' : 'fa ' + g.dies + (g.dies === 1 ? ' dia' : ' dies')) + '. ' +
+        'Si en tries una altra, mana la nova.' +
+        (g.nota ? '<br>Nota: ' + esc(g.nota) : '') + '</div>'
+      : '') +
+
+    '<div class="card"><div class="eyebrow">Qui se n&rsquo;ocupa</div>' +
+      '<div style="margin-top:12px">' + opcions + '</div></div>' +
+
+    '<div class="card"><div class="camp" style="margin:0">' +
+      '<label for="nota-alerta">Vols dir-hi alguna cosa? (opcional)</label>' +
+      '<textarea id="nota-alerta" style="min-height:64px" maxlength="500"></textarea>' +
+    '</div></div>' +
+
+    '<button class="btn" id="envia-alerta"' +
+      (opcioAlerta && !enviantAlerta ? '' : ' disabled') + '>' +
+      (enviantAlerta ? 'Enviant…' : 'Enviar') + '</button>' +
+    '<p class="meta" id="avis-alerta" style="text-align:center; margin-top:10px; min-height:18px">' +
+      'L&rsquo;alerta deixar&agrave; de sortir cada dia i passar&agrave; a dir qui se n&rsquo;ocupa.</p>' +
+
+    '</div>';
+
+  if (notaAlerta) $('#nota-alerta').value = notaAlerta;
+
+  $$('#contingut [data-opcio]').forEach((b) => b.addEventListener('click', () => {
+    notaAlerta = $('#nota-alerta') ? $('#nota-alerta').value : '';
+    opcioAlerta = b.getAttribute('data-opcio');
+    pintaAlertaCos(f);
+  }));
+  $('#nota-alerta').addEventListener('input', (ev) => { notaAlerta = ev.target.value; });
+  $('#ves-fitxa').addEventListener('click', () => ves('#/fitxa/' + f.id));
+  $('#envia-alerta').addEventListener('click', () => enviaAlerta(f));
+}
+
+async function enviaAlerta(f) {
+  if (!opcioAlerta || enviantAlerta) return;
+  enviantAlerta = true;
+  pintaAlertaCos(f);
+  $('#avis-alerta').textContent = 'Enviant…';
+
+  try {
+    const res = await api('saveAlerta', {
+      payload: {
+        id_jugadora: f.id,
+        opcio: opcioAlerta,
+        nota: notaAlerta,
+        // Que li passava quan es va prendre la decisio: aixi el correu ho
+        // diu i la fila del full es pot llegir d'aqui a mesos.
+        senyals: f.senyals.map((s) => s.text).join(' · ')
+      }
+    }, 2);
+    if (!res || !res.ok) throw new Error((res && res.error) || 'Error');
+
+    // El panell ha de refer-se: la targeta ha de passar a dir qui se n'ocupa.
+    if (!panell.gestions) panell.gestions = {};
+    panell.gestions[f.id] = { data: res.data.data, opcio: res.data.opcio,
+                              fet: res.data.fet, qui: res.data.qui,
+                              nota: notaAlerta, dies: 0 };
+    enviantAlerta = false;
+    opcioAlerta = '';
+    notaAlerta = '';
+    alertaOberta = '';
+    /* Es diu que ha passat amb el correu sense adornar-ho: si no s'ha
+       pogut enviar, val mes que l'entrenador ho sapiga ara que no pas que
+       es pensi que el DT ja ho sap. */
+    avisa(String(res.data.correu).indexOf('NO') === 0
+      ? 'Desat, però el correu ' + res.data.correu
+      : 'Fet · ' + res.data.fet);
+    ves('#/panell');
+  } catch (e) {
+    enviantAlerta = false;
+    pintaAlertaCos(f);
+    $('#avis-alerta').innerHTML = '<span style="color:var(--vermell)">No s&#39;ha pogut desar: ' +
       esc(String(e && e.message ? e.message : e)) + '</span>';
   }
 }
@@ -3598,6 +3769,7 @@ async function arrenca() {
     if (r.vista === 'fitxa' || r.vista === 'partit-staff' || r.vista === 'entreno-staff' ||
         r.vista === 'planificar') ves('#/panell');
     else if (r.vista === 'dia') ves('#/planificar');
+    else if (r.vista === 'alerta') ves('#/panell');
     else if (['abans', 'despres', 'partit', 'resum'].indexOf(r.vista) !== -1) ves('#/inici');
     else if (history.length > 1) history.back();
     else ves(esStaff() ? '#/panell' : '#/inici');
