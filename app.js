@@ -72,7 +72,7 @@ const DIES_CURT = ['dl', 'dm', 'dc', 'dj', 'dv', 'ds', 'dg'];
 /* La versio que s'esta executant. Ha de coincidir amb VERSIO del
    service-worker.js: es l'unica manera de saber, des del telefon, si l'app
    ja s'ha refrescat. */
-const VERSIO_APP = 'v50';
+const VERSIO_APP = 'v51';
 
 const CLAUS = {
   sessio: 'carregues.sessio',
@@ -2336,6 +2336,37 @@ function pintaDiaPlaCos() {
         : 'Afegeix-hi exercicis i aqu&iacute; hi sortir&agrave; la c&agrave;rrega prevista.') + '</p>' +
     '</div>' +
 
+    /* Com ha anat. Nomes als dies que ja han passat: a un pla de dijous
+       que ve no se li pot preguntar com ha anat.
+
+       Aixo ho desava la pantalla de "Dia d'entrenament" de sempre, que els
+       entrenadors de la prova ja no tenen al menu. Sense aquest bloc
+       perdrien el lloc on expliquen com ha anat la sessio, que es
+       justament el que despres es llegeix per entendre una setmana rara. */
+    (passat
+      ? '<div class="card"><div class="eyebrow">Com ha anat</div>' +
+          blocEscala('valoracio-dia', 'Com ha anat l&rsquo;entrenament?', ESC_COM_HA_ANAT) +
+          '<div class="pregunta">' +
+            '<div class="q">S&rsquo;ha complert l&rsquo;objectiu?</div>' +
+            '<div class="sino" id="objectiu-dia">' +
+              '<button type="button" data-valor="no" aria-pressed="' +
+                (d.objectiu === false ? 'true' : 'false') + '">No</button>' +
+              '<button type="button" data-valor="si" aria-pressed="' +
+                (d.objectiu === true ? 'true' : 'false') + '">S&iacute;</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="pregunta" style="margin-bottom:0">' +
+            '<div class="q">Alguna cosa a dir? (opcional)</div>' +
+            // .camp per heretar la caixa: un textarea pelat surt sense vora.
+            '<div class="camp" style="margin:0">' +
+              '<textarea id="com-anat" maxlength="600" placeholder="Com ha anat, ' +
+                'qui ha fet alguna cosa diferent, el que sigui&hellip;">' +
+                esc(d.comentari || '') + '</textarea>' +
+            '</div>' +
+          '</div>' +
+        '</div>'
+      : '') +
+
     /* El boto de sota nomes surt quan la sessio ja esta confirmada, i
        serveix per desfer-ho: es l'unica manera de treure una sessio que al
        final no es va fer, o que es va confirmar al dia equivocat.
@@ -2360,7 +2391,17 @@ function pintaDiaPlaCos() {
           : 'En confirmar-la, la c&agrave;rrega ja compta per a l&rsquo;equip.')) + '</p>' +
     '</div>';
 
-  const refes = () => pintaDiaPlaCos();
+  /* Cada toc de +/- torna a pintar la pantalla sencera. Sense recollir
+     abans el que hi ha escrit, pujar un minut a un exercici esborrava el
+     comentari que l'entrenador acabava d'escriure. */
+  const refes = () => { recullComAnat(d); pintaDiaPlaCos(); };
+
+  if (passat) {
+    const bv = $('[data-escala="valoracio-dia"] button[data-valor="' + d.valoracio + '"]');
+    if (bv) bv.setAttribute('aria-pressed', 'true');
+    enganxaUnicaTria('[data-escala="valoracio-dia"]');
+    enganxaUnicaTria('#objectiu-dia');
+  }
 
   $$('#contingut [data-menys]').forEach((b) => b.addEventListener('click', () => {
     const i = Number(b.getAttribute('data-menys'));
@@ -2405,11 +2446,25 @@ function diaLlargDia(iso) {
   return noms[diaCurt(iso)] || formatDia(iso);
 }
 
+/* Passa al dia el que hi ha triat i escrit a la pantalla. Es crida abans
+   de tornar a pintar i abans de desar: el dia es l'unic lloc on aixo viu
+   mentre no s'envia al full. */
+function recullComAnat(d) {
+  if (!d) return;
+  const v = triat('[data-escala="valoracio-dia"]');
+  if (v !== null) d.valoracio = v;
+  const o = $('#objectiu-dia button[aria-pressed="true"]');
+  if (o) d.objectiu = o.getAttribute('data-valor') === 'si';
+  const t = $('#com-anat');
+  if (t) d.comentari = t.value.trim();
+}
+
 async function desaDiaPla(estat) {
   if (desantPla) return;
   const data = (panell.dies || [])[diaPlan];
   const d = setmanaPlan.dies[data];
   if (!d || !d.exercicis.length) return;
+  recullComAnat(d);
 
   // Si ja estava confirmada, desar-la com a pla vol dir desfer-ho, i el
   // missatge ho ha de dir: "Pla desat" no explica que la carrega hagi
@@ -2424,6 +2479,13 @@ async function desaDiaPla(estat) {
     const res = await api('saveEntrenament', {
       payload: {
         id: d.id || '', data: data, equip: equipDelPla(), estat: estat,
+        /* Buits volen dir "no ho toquis": el full es queda el que ja hi
+           hagues. Aixi, desar un pla d'un dia futur no esborra el comentari
+           que hi pogues haver d'abans. */
+        valoracio: d.valoracio === undefined || d.valoracio === null ? '' : d.valoracio,
+        objectiu: d.objectiu === undefined || d.objectiu === null
+          ? '' : (d.objectiu ? 'si' : 'no'),
+        comentari: d.comentari === undefined ? '' : d.comentari,
         exercicis: d.exercicis.map((x) => ({
           exercici: x.exercici, minuts: x.minuts, competitiu: x.competitiu ? 'si' : 'no'
         }))

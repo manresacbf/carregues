@@ -1,6 +1,6 @@
 /* Puja el número de VERSIO cada cop que publiquis canvis: això fa que els
    mòbils esborrin la còpia antiga i es quedin només amb la nova. */
-const VERSIO = 'v50';
+const VERSIO = 'v51';
 /* Les caches son de tot el domini (manresacbf.github.io), i l'app de
    promocio hi te les seves. Nomes s'esborren les d'aquesta app. */
 const PREFIX = 'rendiment-mcbf-';

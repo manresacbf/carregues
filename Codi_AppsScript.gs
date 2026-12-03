@@ -883,8 +883,26 @@ function desaSessio_(p, usuari) {
 
   var sh = full_('sessions');
   var caps = capcalera_(sh);
+  var nFila = trobaPerClaus_(sh, caps, [['data', data], ['equip', equip], ['tipus', tipus]]);
+
+  /* El mateix que fa desaEntrenament_, pero a l'inreves.
+     Aquesta pantalla i la de muntar la sessio comparteixen fila, i aquesta
+     nomes governa la valoracio, l'objectiu i el comentari. Si escrivis la
+     fila sencera, 'estat', 'minuts_total' i 'carrega' quedarien en blanc:
+     una sessio confirmada amb exercicis deixaria de comptar nomes perque
+     algu ha desat un comentari per l'altra banda. */
+  var previ = {};
+  if (nFila) {
+    var vells = sh.getRange(nFila, 1, 1, caps.length).getValues()[0];
+    caps.forEach(function (c, i) { previ[c] = vells[i]; });
+  }
+  function conserva(camp, nou) {
+    if (nou !== '' && nou !== null && nou !== undefined) return nou;
+    return previ[camp] === undefined ? '' : previ[camp];
+  }
+
   var fila = {
-    id: text_(p.id) || Utilities.getUuid(),
+    id: text_(p.id) || text_(previ.id) || Utilities.getUuid(),
     data: data,
     equip: equip,
     tipus: tipus,
@@ -892,11 +910,12 @@ function desaSessio_(p, usuari) {
     valoracio: num_(p.valoracio),
     objectiu: tipus === 'entrenament' ? siNo_(p.objectiu) : '',
     comentari: text_(p.comentari),
-    timestamp: new Date().toISOString()
+    timestamp: new Date().toISOString(),
+    estat: conserva('estat', ''),
+    minuts_total: conserva('minuts_total', ''),
+    carrega: conserva('carrega', '')
   };
   var valors = caps.map(function (c) { return fila[c] === undefined ? '' : fila[c]; });
-
-  var nFila = trobaPerClaus_(sh, caps, [['data', data], ['equip', equip], ['tipus', tipus]]);
   if (nFila) sh.getRange(nFila, 1, 1, caps.length).setValues([valors]);
   else sh.getRange(sh.getLastRow() + 1, 1, 1, caps.length).setValues([valors]);
 
@@ -1743,7 +1762,14 @@ function getEntrenaments_(equip, dilluns, usuari) {
       if (d < des4 || d > fi) return;
       totes.push({
         id: text_(f.id), data: d, estat: estat,
-        minuts: num_(f.minuts_total) || 0, carrega: num_(f.carrega) || 0
+        minuts: num_(f.minuts_total) || 0, carrega: num_(f.carrega) || 0,
+        /* Com va anar la sessio. Viatja perque la pantalla del dia ho pugui
+           ensenyar ja escrit: si no, l'entrenador obriria una sessio que ja
+           havia comentat i la trobaria en blanc, i ho tornaria a escriure
+           o pensaria que s'ha perdut. */
+        valoracio: num_(f.valoracio),
+        objectiu: text_(f.objectiu) ? esSi_(f.objectiu) : null,
+        comentari: text_(f.comentari)
       });
     });
   } catch (err) { /* encara sense pestanya */ }
@@ -1767,6 +1793,7 @@ function getEntrenaments_(equip, dilluns, usuari) {
   totes.forEach(function (s) {
     if (s.data < dilluns || s.data > fi) return;
     dies[s.data] = { id: s.id, estat: s.estat, minuts: s.minuts, carrega: s.carrega,
+                     valoracio: s.valoracio, objectiu: s.objectiu, comentari: s.comentari,
                      exercicis: deLaSetmana[s.id] || [] };
   });
 
@@ -2013,6 +2040,33 @@ function provaEntrenament() {
       diu(esSi_(ara[iO]) === true, 'conserva l\'objectiu: ' + ara[iO] + ' (esperat SI)');
       diu(num_(ara[capsS.indexOf('carrega')]) === sense.pes * 25,
           'i actualitza la carrega igualment: ' + ara[capsS.indexOf('carrega')]);
+
+      /* ---- i ara al reves: la pantalla del dia ho ha de poder ESCRIURE ----
+         Els entrenadors de la prova ja no tenen el "Dia d'entrenament" al
+         menu, aixi que si des d'aqui no es pogues escriure com ha anat la
+         sessio, es perdria del tot. */
+      var r4 = JSON.parse(desaEntrenament_({
+        data: DATA, equip: equip, estat: 'fet',
+        valoracio: 2, objectiu: 'no', comentari: 'Comentari de prova.',
+        exercicis: [{ exercici: sense.id, minuts: 25, competitiu: 'no' }]
+      }, jo).getContent());
+      var ara2 = shS.getRange(nF, 1, 1, capsS.length).getValues()[0];
+      diu(r4.ok === true, 'desa com ha anat des de la pantalla del dia');
+      diu(num_(ara2[iV]) === 2, '  valoracio escrita: ' + ara2[iV] + ' (esperat 2)');
+      diu(esSi_(ara2[iO]) === false, '  objectiu escrit: ' + ara2[iO] + ' (esperat NO)');
+      diu(text_(ara2[capsS.indexOf('comentari')]) === 'Comentari de prova.',
+          '  comentari escrit: ' + ara2[capsS.indexOf('comentari')]);
+      diu(text_(ara2[capsS.indexOf('estat')]) === 'fet',
+          '  i la sessio segueix comptant');
+
+      /* I que getEntrenaments_ ho torni, perque la pantalla ho pugui
+         ensenyar ja escrit en comptes de sortir en blanc. */
+      var g2 = JSON.parse(getEntrenaments_(equip, DATA, jo).getContent());
+      var dia2 = g2.ok && g2.data.dies ? g2.data.dies[DATA] : null;
+      diu(!!dia2 && dia2.valoracio === 2 && dia2.objectiu === false &&
+          dia2.comentari === 'Comentari de prova.',
+          'getEntrenaments_ torna com ha anat' +
+          (dia2 ? ' (valoracio ' + dia2.valoracio + ', objectiu ' + dia2.objectiu + ')' : ''));
     }
 
     /* ---- el panell ha de portar la sessio a dins ----
@@ -2396,24 +2450,58 @@ function provaEntrada() {
       out.push("  pin_staff: buit");
     }
 
-    var curt = 0, nomesXifres = 0;
+    /* El que fa dolent un codi no es que sigui curt, es que sigui de xifres.
+       Sis lletres i numeros en minuscula son 36^6, mes de dos mil milions de
+       combinacions: amb 8 intents cada 5 minuts no s'endevina mai. Quatre
+       xifres son 9.000, i amb 75 codis bons al full s'encerta en una tarda.
+       Per aixo aqui es mira si hi ha lletres, i la llargada nomes dels que
+       no en tenen. */
+    var febles = [];
+    var mesCurt = 0;
     usuaris.forEach(function (u) {
       var k = clauCodi_(u.pin);
       if (!k) return;
-      if (k.length < 8) curt++;
-      if (/^[0-9]+$/.test(k)) nomesXifres++;
+      if (!mesCurt || k.length < mesCurt) mesCurt = k.length;
+      if (/^[0-9]+$/.test(k)) {
+        /* Nomes xifres. Fins a 6 encara costaria mesos; de 5 cap avall es
+           qüestio d'hores i cal canviar-lo. */
+        febles.push(text_(u.nom) || 'sense nom');
+      }
     });
-    out.push("  staff: " + ambPin + " pins, " + curt + " de menys de 8 caracters, " +
-             nomesXifres + " nomes de xifres");
-    if (curt || nomesXifres) {
-      out.push("       Els de l'staff son els que importen: amb un s'hi veu el dolor");
-      out.push("       i l'estat de tot el club. Val la pena fer-los llargs.");
-    }
+    out.push("  staff: " + ambPin + " pins, el mes curt de " + mesCurt + " caracters");
+    diu(febles.length === 0,
+        "  cap pin d'staff nomes de xifres" +
+        (febles.length ? ": " + febles.join(', ') + " <<< CANVIA'LS" : ""));
 
     var jugs = jugadores_("", true);
-    var curtsJ = jugs.filter(function (j) { return clauCodi_(j.codi).length < 5; }).length;
-    out.push("  jugadores: " + jugs.length + " actives, " + curtsJ +
-             " amb codi de 4 caracters o menys");
+    var xifresJ = jugs.filter(function (j) { return /^[0-9]+$/.test(clauCodi_(j.codi)); }).length;
+    out.push("  jugadores: " + jugs.length + " actives, " + xifresJ + " amb codi nomes de xifres");
+
+    /* ---- rols que el full ensenya d'una manera i el codi llegeix d'una altra ----
+       Qui mira el full veu la columna 'rol' i es pensa que hi diu el que hi
+       diu. Pero usuariPerCodi_ nomes reconeix dues coses: si comenca per
+       'entrenador' es entrenador, i TOT LA RESTA es director.
+
+       O sigui que una fila que posi 'fisio', 'delegat', 'coordinadora',
+       'Ent.' o que tingui la casella buida veu TOTES les jugadores del club,
+       encara que al full sembli una altra cosa. Aixo no es pot veure mirant
+       el full: nomes es veu llegint el codi. */
+    var raros = [];
+    usuaris.forEach(function (u) {
+      if (!text_(u.pin)) return;
+      var rol = text_(u.rol).toLowerCase();
+      if (rol.indexOf('entrenador') !== 0 && rol.indexOf('director') !== 0) {
+        raros.push((text_(u.nom) || 'sense nom') + ' (rol: "' + text_(u.rol) + '")');
+      }
+    });
+    out.push("");
+    diu(raros.length === 0,
+        "cap fila amb un rol que el codi no entengui" +
+        (raros.length ? "" : " (tots son entrenador o director)"));
+    if (raros.length) {
+      raros.forEach(function (x) { out.push("       " + x + " -> veu TOT el club"); });
+      out.push("       Si no han de veure-ho tot, posa'ls 'entrenador' i els seus equips.");
+    }
 
     // ---- cap codi repetit ----
     var repes = codisRepetits_();
