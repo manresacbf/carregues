@@ -690,15 +690,21 @@ function usuariPerCodi_(codi) {
       nom: text_(u.nom) || 'Sense nom',
       rol: esEntrenador ? 'entrenador' : 'director',
       equips: esEntrenador ? llista_(u.equips) : [],
-      // Qui esta provant les novetats. El director les veu sempre: es qui
-      // ha de poder mirar el que fan els provadors.
-      prova: esSi_(u.prova) || !esEntrenador
+      /* Qui esta provant les novetats. La columna mana per a tothom, el
+         director inclos: si es volgues que el director les ves sempre, no
+         hi hauria manera d'apagar-li-ho des del full, i l'interruptor
+         perdria la gracia. */
+      prova: esSi_(u.prova)
     };
   });
   // El pin_staff de Config segueix valent com a director mentre Usuaris
   // estigui buida, per no deixar ningu fora.
   if (!trobat && clauCodi_(codi) === clauCodi_(configuracio_().pin_staff)) {
-    trobat = { nom: 'Cos tecnic', rol: 'director', equips: [], prova: true };
+    /* Aquest es el pin de Config, que val mentre Usuaris estigui buida.
+       Sense fila al full no hi ha on posar-li 'si', aixi que es queda amb
+       el panell de sempre: val mes quedar-se curt que encendre-ho a algu
+       sense voler. */
+    trobat = { nom: 'Cos tecnic', rol: 'director', equips: [], prova: false };
   }
   return trobat;
 }

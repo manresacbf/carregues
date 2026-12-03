@@ -512,6 +512,9 @@ function ruta() {
 
   const enrere = $('#enrere');
   enrere.classList.toggle('amagat', r.vista === 'inici' || (esStaff() && r.vista === 'panell'));
+  /* Es recalcula a cada pantalla i no nomes al panell nou: si no, a qui
+     deixa de ser de la prova el boto se li quedava a la barra. */
+  pintaBotoTema();
 
   amagaDetall();
   if (r.vista === 'abans') pintaAbans();
@@ -1541,6 +1544,12 @@ function quiNecessitaUllada(visibles, diesEsperats) {
 
 /** Que toca fer ara. Un sol boto, el que toqui, i pot callar. */
 function blocAvuiPanell() {
+  /* El director no entra sessions: les entra qui es a la pista. I no te
+     equip propi, de manera que l'app n'hauria d'agafar un qualsevol i
+     ensenyar-li l'estat d'un equip que no es seu. Per a ell, aquest bloc
+     no hi es. */
+  if (esDirector()) return '';
+
   const avui = avuiISO();
   // Si s'esta mirant una setmana passada, aixo no hi pinta res.
   if ((panell.dies || []).indexOf(avui) === -1) return '';
@@ -1592,7 +1601,46 @@ function blocAvuiPanell() {
   '</div>';
 }
 
+/* ── El fons clar o fosc ──────────────────────────────────────────────
+   Tres coses, i en aquest ordre: el fosc de sempre; si l'entrenador ha
+   tocat l'interruptor, el que hagi triat; i prou. A proposit NO segueix
+   el telefon: si ho fes, totes les jugadores amb el mobil en mode clar
+   es trobarien l'app canviada sense que ningu els hagues dit res.
+
+   L'interruptor nomes el veuen els qui estan provant les novetats. */
+const CLAU_TEMA = 'mcbf-tema';
+
+function temaTriat() {
+  try { return localStorage.getItem(CLAU_TEMA) || 'fosc'; } catch (e) { return 'fosc'; }
+}
+
+function posaTema(t) {
+  if (t === 'clar') document.documentElement.setAttribute('data-tema', 'clar');
+  else document.documentElement.removeAttribute('data-tema');
+  try { localStorage.setItem(CLAU_TEMA, t); } catch (e) { /* mode privat */ }
+  // La barra d'estat del mobil no llegeix les variables: se li ha de dir.
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) {
+    meta.setAttribute('content',
+      getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#11141a');
+  }
+  pintaBotoTema();
+}
+
+function pintaBotoTema() {
+  const boto = $('#tema');
+  if (!boto) return;
+  // Nomes per als provadors: la resta no l'ha de veure.
+  boto.classList.toggle('amagat', !esProva());
+  const clar = temaTriat() === 'clar';
+  boto.textContent = clar ? '◑' : '◐';
+  boto.setAttribute('aria-label', clar ? 'Passar al fons fosc' : 'Passar al fons clar');
+}
+
 function pintaPanellNou() {
+  // El panell el pinta de nou quan arriben les dades del full, i amb elles
+  // pot haver canviat si aquest usuari es de la prova.
+  pintaBotoTema();
   if (informesEquip === null) informesEquip = informesDeCopia(CLAUS.informesEquip);
   const equips = equipsDelPanell();
   if (equipPanell && equips.indexOf(equipPanell) === -1) equipPanell = '';
@@ -1724,10 +1772,12 @@ function pintaPanellNou() {
           (c.sense.length ? c.sense.length + ' sense resposta' : 'planificar, partit…') +
         '</span></summary>' +
       '<div class="mes-llista">' +
-        '<button type="button" class="enll" id="mes-planificar">' +
-          '<span class="ic">&#128197;</span> Planificar la setmana</button>' +
-        '<button type="button" class="enll" id="mes-partit">' +
-          '<span class="ic">&#127936;</span> Dia de partit</button>' +
+        // Planificar i el dia de partit son de qui es a la pista.
+        (esDirector() ? ''
+          : '<button type="button" class="enll" id="mes-planificar">' +
+              '<span class="ic">&#128197;</span> Planificar la setmana</button>' +
+            '<button type="button" class="enll" id="mes-partit">' +
+              '<span class="ic">&#127936;</span> Dia de partit</button>') +
         (esDirector()
           ? '<button type="button" class="enll" id="mes-resum">' +
               '<span class="ic">&#128202;</span> Resum de sessions</button>' +
@@ -1927,7 +1977,9 @@ function diesDePartit() {
 /* ---- la setmana ---- */
 
 async function pintaPlanificar() {
-  if (!esStaff() || !esProva()) { ves('#/panell'); return; }
+  // El director no hi pinta res aqui: no te equip propi i les sessions les
+  // entra qui es a la pista.
+  if (!esStaff() || !esProva() || esDirector()) { ves('#/panell'); return; }
   $('#titol').textContent = 'Planificar';
   /* Sense panell no hi ha ni dies ni equip: aixo passa si s'hi arriba
      escrivint l'adreca. */
@@ -2050,7 +2102,7 @@ function pintaSetmanaPla() {
 /* ---- un dia ---- */
 
 function pintaDiaPla(id) {
-  if (!esStaff() || !esProva()) { ves('#/panell'); return; }
+  if (!esStaff() || !esProva() || esDirector()) { ves('#/panell'); return; }
   const i = Math.max(0, Math.min(6, Number(id) || 0));
   diaPlan = i;
   const dies = (panell && panell.dies) || [];
@@ -3551,6 +3603,10 @@ async function arrenca() {
     else ves(esStaff() ? '#/panell' : '#/inici');
   });
   $('#estat-sync').addEventListener('click', () => sincronitza(true));
+  $('#tema').addEventListener('click', () => {
+    posaTema(temaTriat() === 'clar' ? 'fosc' : 'clar');
+    avisa(temaTriat() === 'clar' ? 'Fons clar' : 'Fons fosc');
+  });
   window.addEventListener('hashchange', ruta);
   window.addEventListener('online', () => sincronitza());
   document.addEventListener('visibilitychange', () => {

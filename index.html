@@ -28,8 +28,57 @@
     --ok:#33c06f;
     --avis:#f5a524;
     --vermell:#ff3b5c;
+    --btn-off:var(--pink-dim);
+    --btn-off-text:rgba(255,255,255,.6);
     --toc:44px;
     --font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  }
+
+  /* ── El fons clar ──────────────────────────────────────────────────
+     NOMES s'activa si algu toca l'interruptor, i l'interruptor nomes el
+     veuen els entrenadors que estan provant les novetats. A proposit NO
+     hi ha cap @media (prefers-color-scheme): si n'hi hagues, totes les
+     jugadores amb el mobil en mode clar es trobarien l'app canviada
+     sense que ningu els hagues dit res. Quan ho tingui tothom, s'hi
+     afegeix i l'app segueix el telefon.
+
+     Els colors no son una inversio: sobre blanc, el magenta, el verd,
+     el taronja i el vermell del fosc no es llegeixen i han de baixar de
+     to. El magenta dels FARCIMENTS es queda viu, que es el del club, i
+     nomes canvia el que fa de text. */
+  :root[data-tema="clar"]{
+    --bg:#f3f5f8;
+    --bg-raised:#ffffff;
+    --bg-alt:#eaeef3;
+    --line:#d7dde5;
+    --pink:#e3186b;
+    --pink-dim:#ad1252;
+    --text:#171a1f;
+    --text-dim:#5f6774;
+    --ok:#1f8f4e;
+    --avis:#a76a00;
+    --vermell:#c81e3c;
+    --btn-off:#e6e9ef;
+    --btn-off-text:#98a0ab;
+  }
+  :root[data-tema="clar"] .panell-nou{
+    --pink-text:#b4145a;
+    --ok-tenue:rgba(31,143,78,.5);
+    --avis-fons:rgba(245,165,36,.16);
+    --carrega-rgb:27,122,184;
+    --gris-fons:rgba(0,0,0,.05);
+  }
+  /* Coses que al fosc anaven amb blanc translucid i sobre blanc
+     desapareixerien. */
+  :root[data-tema="clar"] svg.cos .decor{fill:rgba(0,0,0,.03); stroke:rgba(0,0,0,.13);}
+  :root[data-tema="clar"] svg.cos .zona{fill:rgba(0,0,0,.06); stroke:rgba(0,0,0,.28);}
+  :root[data-tema="clar"] svg.cos .ull{fill:rgba(0,0,0,.45);}
+  :root[data-tema="clar"] .barra{background:rgba(243,245,248,.94);}
+  :root[data-tema="clar"] table.graella td.cel.de-baixa{background:rgba(0,0,0,.05);}
+  :root[data-tema="clar"] .senyal.r{color:#9d1631;}
+  /* El boto desactivat: magenta pal·lid amb lletra blanca no es llegeix. */
+  :root[data-tema="clar"] .btn[disabled]{
+    background:var(--btn-off); color:var(--btn-off-text); opacity:1;
   }
   *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
   html,body{margin:0; padding:0; background:var(--bg); color:var(--text);}
@@ -560,6 +609,15 @@
   .panell-nou details.bloc-ex[open] summary::after{transform:rotate(-90deg);}
   .panell-nou details.bloc-ex .xips{padding:2px 0 12px;}
 </style>
+<script>
+  /* Abans que es pinti res. Si l'entrenador ha triat el fons clar, s'ha
+     d'aplicar ARA: si s'espera a app.js, que corre al final del body, la
+     pantalla d'entrada surt un instant fosca i despres canvia. */
+  try {
+    var t = localStorage.getItem('mcbf-tema');
+    if (t === 'clar') document.documentElement.setAttribute('data-tema', 'clar');
+  } catch (e) { /* mode privat: es queda amb el fosc */ }
+</script>
 </head>
 <body>
 
@@ -591,6 +649,7 @@
   <div class="barra">
     <button class="btn-icona amagat" id="enrere" aria-label="Enrere">←</button>
     <h1 id="titol">Rendiment</h1>
+    <button class="btn-icona amagat" id="tema" aria-label="Canviar el fons">&#9680;</button>
     <button class="sync" id="estat-sync"><span class="punt"></span><span id="estat-sync-text">Sincronitzat</span></button>
   </div>
   <main id="contingut"></main>
