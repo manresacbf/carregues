@@ -375,7 +375,9 @@ function cataleg_() {
     caps.forEach(function (c, i) { o[c] = f[i]; });
     var id = text_(o.id);
     if (!id) return;
-    if (siNo_(o.actiu) === 'no') return;          // retirat: no es pot triar
+    // esSi_ i no siNo_: siNo_ torna 'SI'/'NO' en majuscules i la comparacio
+    // amb minuscules no s'acomplia mai, aixi que els retirats seguien sortint.
+    if (!esSi_(o.actiu)) return;                  // retirat: no es pot triar
     out[id] = {
       id: id,
       bloc: text_(o.bloc),
@@ -478,19 +480,15 @@ function provaMuntatge() {
 
   out.push('');
   out.push(problemes ? '>>> ' + problemes + ' cosa/es per mirar' : '>>> TOT BE');
-  Logger.log(out.join('
-'));
+  Logger.log(out.join('\n'));
 }
 
 
-/** La carrega d'un exercici d'una sessio: (pes + bonus si es competitiu) x minuts.
- *  Es calcula AQUI, amb els pesos del full, i no amb la copia que porta
- *  l'app: si algun dia divergeixen, mana el full. */
-function carregaExercici_(cat, idExercici, minuts, competitiu) {
-  var e = cat[text_(idExercici)];
-  if (!e) return null;
-  var pes = e.pes + (siNo_(competitiu) === 'si' ? e.bonus : 0);
-  return pes * (num_(minuts) || 0);
+/** El pes que val de debo un exercici en una sessio: el seu, mes el bonus
+ *  si l'entrenador l'ha marcat competitiu. Marcar-ne un que no ho admet no
+ *  es cap error: el bonus es zero i prou. */
+function pesAplicat_(e, competitiu) {
+  return e.pes + (esSi_(competitiu) && e.bonus > 0 ? e.bonus : 0);
 }
 
 /**
@@ -691,13 +689,16 @@ function usuariPerCodi_(codi) {
     trobat = {
       nom: text_(u.nom) || 'Sense nom',
       rol: esEntrenador ? 'entrenador' : 'director',
-      equips: esEntrenador ? llista_(u.equips) : []
+      equips: esEntrenador ? llista_(u.equips) : [],
+      // Qui esta provant les novetats. El director les veu sempre: es qui
+      // ha de poder mirar el que fan els provadors.
+      prova: esSi_(u.prova) || !esEntrenador
     };
   });
   // El pin_staff de Config segueix valent com a director mentre Usuaris
   // estigui buida, per no deixar ningu fora.
   if (!trobat && clauCodi_(codi) === clauCodi_(configuracio_().pin_staff)) {
-    trobat = { nom: 'Cos tecnic', rol: 'director', equips: [] };
+    trobat = { nom: 'Cos tecnic', rol: 'director', equips: [], prova: true };
   }
   return trobat;
 }
@@ -1400,6 +1401,530 @@ function diesEntre_(desDe, finsA) {
 
 
 /* ------------------------------------------------------------------ *
+ *  Els entrenaments que munta l'entrenador                             *
+ * ------------------------------------------------------------------ */
+
+/* Una sessio d'entrenament viu a dues pestanyes:
+     Sessions           -> una fila: dia, equip, estat i el resum
+     Exercicis sessio   -> una fila per exercici de la sessio
+
+   La clau d'una sessio es data + equip + tipus 'entrenament', com a la
+   resta del full: aixi tornar a desar el mateix dia corregeix en comptes
+   d'afegir una sessio nova.
+
+   La CARREGA es calcula AQUI, amb els pesos de la pestanya Exercicis, i
+   no amb la copia que porta l'app. L'app en porta una per poder ensenyar
+   la carrega prevista mentre es munta la sessio, encara que no hi hagi
+   cobertura; si algun dia divergeixen, mana el full. */
+
+var MAX_EXERCICIS = 40;     // un per si de cas: una sessio no en te quaranta
+
+
+function desaEntrenament_(p, usuari) {
+  var data = dataISO_(p.data);
+  var equip = text_(p.equip);
+  var estat = text_(p.estat).toLowerCase();
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) {
+    return json_({ ok: false, error: 'Data no valida.' });
+  }
+  if (estat !== 'previst' && estat !== 'fet') {
+    return json_({ ok: false, error: 'Estat no valid: ha de ser previst o fet.' });
+  }
+  var permesos = equipsPermesos_(usuari);
+  if (permesos && permesos.indexOf(equip) === -1) {
+    return json_({ ok: false, error: "Aquest equip no es teu." });
+  }
+
+  var llista = (p.exercicis && p.exercicis.length) ? p.exercicis : [];
+  if (!llista.length) return json_({ ok: false, error: 'La sessio no te cap exercici.' });
+  if (llista.length > MAX_EXERCICIS) {
+    return json_({ ok: false, error: 'Massa exercicis en una sessio.' });
+  }
+
+  /* Es valida TOT abans d'escriure res: val mes rebutjar la sessio sencera
+     que no pas desar-ne mitja i deixar el full a mitges. */
+  var cat = cataleg_();
+  var net = [];
+  for (var i = 0; i < llista.length; i++) {
+    var x = llista[i] || {};
+    var idEx = text_(x.exercici);
+    var e = cat[idEx];
+    if (!e) {
+      return json_({ ok: false,
+                     error: 'Exercici desconegut o retirat: "' + idEx + '".' });
+    }
+    var minuts = num_(x.minuts);
+    if (!(minuts > 0) || minuts > 180) {
+      return json_({ ok: false,
+                     error: 'Minuts no valids a "' + e.nom + '": ' + x.minuts });
+    }
+    // Marcar competitiu un exercici que no ho admet no es cap error, pero
+    // tampoc no suma res: el bonus es zero i prou.
+    var comp = esSi_(x.competitiu) && e.bonus > 0;
+    net.push({
+      exercici: idEx,
+      minuts: minuts,
+      competitiu: comp,
+      carrega: pesAplicat_(e, comp) * minuts
+    });
+  }
+
+  var minutsTotal = 0, carregaTotal = 0;
+  net.forEach(function (x) { minutsTotal += x.minuts; carregaTotal += x.carrega; });
+
+  /* ---- la fila de Sessions ---- */
+  var sh = full_('sessions');
+  var caps = capcalera_(sh);
+  var nFila = trobaPerClaus_(sh, caps, [['data', data], ['equip', equip],
+                                        ['tipus', 'entrenament']]);
+
+  /* Si la fila ja hi era, se'n llegeix tot abans de tocar-la. Dues raons:
+     l'id s'ha de conservar (les files d'exercicis hi pengen i no s'han de
+     quedar orfes) i, sobretot, la pantalla de "Dia d'entrenament" de
+     sempre desa valoracio, objectiu i comentari EN AQUESTA MATEIXA FILA.
+     Si els escrivissim buits, cada sessio que es munti esborraria el que
+     l'entrenador hi hagues posat per l'altra banda. */
+  var previ = {};
+  if (nFila) {
+    var vells = sh.getRange(nFila, 1, 1, caps.length).getValues()[0];
+    caps.forEach(function (c, i) { previ[c] = vells[i]; });
+  }
+
+  var idSessio = text_(p.id) || text_(previ.id) || Utilities.getUuid();
+
+  // Nomes s'escriu el que aquesta pantalla governa; la resta es queda.
+  function conserva(camp, nou) {
+    if (nou !== '' && nou !== null && nou !== undefined) return nou;
+    return previ[camp] === undefined ? '' : previ[camp];
+  }
+
+  var fila = {
+    id: idSessio,
+    data: data,
+    equip: equip,
+    tipus: 'entrenament',
+    responsable: usuari ? usuari.nom : '',
+    valoracio: conserva('valoracio', num_(p.valoracio)),
+    objectiu: conserva('objectiu', p.objectiu === undefined ? '' : siNo_(p.objectiu)),
+    comentari: conserva('comentari', text_(p.comentari)),
+    timestamp: new Date().toISOString(),
+    estat: estat,
+    minuts_total: minutsTotal,
+    carrega: carregaTotal
+  };
+  var valors = caps.map(function (c) { return fila[c] === undefined ? '' : fila[c]; });
+  if (nFila) sh.getRange(nFila, 1, 1, caps.length).setValues([valors]);
+  else sh.getRange(sh.getLastRow() + 1, 1, 1, caps.length).setValues([valors]);
+
+  /* ---- les files d'exercicis ---- */
+  desaExercicisDeSessio_(idSessio, data, equip, net);
+
+  return json_({
+    ok: true,
+    data: {
+      id: idSessio, data: data, equip: equip, estat: estat,
+      minuts: minutsTotal, carrega: carregaTotal,
+      actualitzat: !!nFila
+    }
+  });
+}
+
+
+/** Deixa a "Exercicis sessio" exactament els exercicis que se li passen:
+ *  esborra els que hi hagues d'aquesta sessio i escriu els nous. Si no es
+ *  fes aixi, canviar els minuts d'un exercici deixaria les dues versions. */
+function desaExercicisDeSessio_(idSessio, data, equip, net) {
+  var sh = full_('sessio_exercicis');
+  var caps = capcalera_(sh);
+  var iSes = caps.indexOf('id_sessio');
+  if (iSes === -1) throw new Error('Falta la columna id_sessio a "' + sh.getName() + '".');
+
+  // De baix cap amunt: esborrar una fila mou les de sota.
+  if (sh.getLastRow() > 1) {
+    var dades = sh.getRange(2, iSes + 1, sh.getLastRow() - 1, 1).getValues();
+    for (var i = dades.length - 1; i >= 0; i--) {
+      if (text_(dades[i][0]) === idSessio) sh.deleteRow(i + 2);
+    }
+  }
+
+  if (!net.length) return;
+  var files = net.map(function (x) {
+    var fila = {
+      id: Utilities.getUuid(),
+      id_sessio: idSessio,
+      data: data,
+      equip: equip,
+      exercici: x.exercici,
+      minuts: x.minuts,
+      competitiu: siNo_(x.competitiu),
+      carrega: x.carrega
+    };
+    return caps.map(function (c) { return fila[c] === undefined ? '' : fila[c]; });
+  });
+  sh.getRange(sh.getLastRow() + 1, 1, files.length, caps.length).setValues(files);
+}
+
+
+/** Els entrenaments d'una setmana, per al planificador: que hi ha cada dia,
+ *  amb els seus exercicis i els totals. */
+function getEntrenaments_(equip, dilluns, usuari) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dilluns)) {
+    return json_({ ok: false, error: 'Setmana no valida.' });
+  }
+  var permesos = equipsPermesos_(usuari);
+  if (permesos && permesos.indexOf(equip) === -1) {
+    return json_({ ok: false, error: "Aquest equip no es teu." });
+  }
+
+  var fi = sumaDies_(dilluns, 6);
+  var conf = configuracio_();
+
+  // Les sessions de la setmana, i les 3 anteriors per poder comparar.
+  var des4 = sumaDies_(dilluns, -21);
+  var totes = [];
+  try {
+    files_('sessions').forEach(function (f) {
+      if (text_(f.tipus) !== 'entrenament') return;
+      if (text_(f.equip) !== equip) return;
+      /* Sense estat no es una sessio muntada amb exercicis: es una fila de
+         la pantalla de sempre, que nomes hi desava la valoracio i si
+         s'havia complert l'objectiu. Si les comptessim, el planificador
+         ensenyaria dies "amb pla" buits de zero minuts. */
+      var estat = text_(f.estat).toLowerCase();
+      if (estat !== 'previst' && estat !== 'fet') return;
+      var d = dataISO_(f.data);
+      if (d < des4 || d > fi) return;
+      totes.push({
+        id: text_(f.id), data: d, estat: estat,
+        minuts: num_(f.minuts_total) || 0, carrega: num_(f.carrega) || 0
+      });
+    });
+  } catch (err) { /* encara sense pestanya */ }
+
+  // Els exercicis, nomes els de les sessions de la setmana que es mira.
+  var deLaSetmana = {};
+  totes.forEach(function (s) { if (s.data >= dilluns && s.data <= fi) deLaSetmana[s.id] = []; });
+  try {
+    files_('sessio_exercicis').forEach(function (f) {
+      var id = text_(f.id_sessio);
+      if (!deLaSetmana[id]) return;
+      deLaSetmana[id].push({
+        exercici: text_(f.exercici),
+        minuts: num_(f.minuts) || 0,
+        competitiu: esSi_(f.competitiu)
+      });
+    });
+  } catch (err) { /* encara sense pestanya */ }
+
+  var dies = {};
+  totes.forEach(function (s) {
+    if (s.data < dilluns || s.data > fi) return;
+    dies[s.data] = { id: s.id, estat: s.estat, minuts: s.minuts, carrega: s.carrega,
+                     exercicis: deLaSetmana[s.id] || [] };
+  });
+
+  /* La mitjana de les 3 setmanes anteriors: nomes el que esta FET. Un pla
+     no ha passat, i comptar-lo faria que la setmana que ve sembles mes
+     carregada del que de debo ha estat cap setmana. */
+  var previes = [];
+  for (var k = 1; k <= 3; k++) {
+    var ini = sumaDies_(dilluns, -7 * k);
+    var aca = sumaDies_(ini, 6);
+    var suma = 0;
+    totes.forEach(function (s) {
+      if (s.estat === 'fet' && s.data >= ini && s.data <= aca) suma += s.carrega;
+    });
+    previes.push(suma);
+  }
+  var ambDades = previes.filter(function (v) { return v > 0; });
+  var mitjana = ambDades.length
+    ? Math.round(ambDades.reduce(function (a, b) { return a + b; }, 0) / ambDades.length)
+    : null;
+
+  return json_({
+    ok: true,
+    data: {
+      equip: equip, setmana: dilluns, dies: dies,
+      mitjana_previa: mitjana,
+      setmanes_previes: ambDades.length,
+      pes_de_10: num_(conf.pes_de_10) || 14,
+      minuts_exercici: num_(conf.minuts_exercici) || 10
+    }
+  });
+}
+
+
+/** El cataleg, per a l'app. L'app en porta una copia escrita a dins per
+ *  poder funcionar sense cobertura; aixo permet que un canvi de pes al
+ *  full li arribi sense haver de publicar una versio nova. */
+function getCataleg_(usuari) {
+  if (!usuari) return json_({ ok: false, error: 'CODI' });
+  var cat = cataleg_();
+  var llista = Object.keys(cat).map(function (id) {
+    var e = cat[id];
+    return { id: e.id, bloc: e.bloc, nom: e.nom, pes: e.pes, bonus: e.bonus };
+  });
+  return json_({ ok: true, data: {
+    exercicis: llista,
+    pes_de_10: num_(configuracio_().pes_de_10) || 14
+  }});
+}
+
+
+/* ------------------------------------------------------------------ *
+ *  Recalcular, el dia que s'ajustin els pesos                          *
+ * ------------------------------------------------------------------ */
+
+/* NO es crida des de l'app: s'executa a ma des de l'editor, i nomes quan
+   s'han canviat pesos a la pestanya Exercicis.
+
+   Pot fer-ho perque de cada exercici de cada sessio en guardem els
+   INGREDIENTS (quin exercici, quants minuts, si era competitiu) i no
+   nomes el resultat. Sense aixo, les setmanes d'abans i les de despres
+   del canvi no es podrien comparar mai mes. */
+function recalculaCarregues_() {
+  var cat = cataleg_();
+  var sh = full_('sessio_exercicis');
+  var caps = capcalera_(sh);
+  if (sh.getLastRow() < 2) { Logger.log('No hi ha cap exercici de sessio.'); return; }
+
+  var iEx = caps.indexOf('exercici'), iMin = caps.indexOf('minuts');
+  var iComp = caps.indexOf('competitiu'), iCar = caps.indexOf('carrega');
+  var iSes = caps.indexOf('id_sessio');
+
+  var dades = sh.getRange(2, 1, sh.getLastRow() - 1, caps.length).getValues();
+  var canviades = 0, desconegudes = [], perSessio = {};
+
+  for (var i = 0; i < dades.length; i++) {
+    var idEx = text_(dades[i][iEx]);
+    var e = cat[idEx];
+    if (!e) { if (desconegudes.indexOf(idEx) === -1) desconegudes.push(idEx); continue; }
+    var minuts = num_(dades[i][iMin]) || 0;
+    var nova = pesAplicat_(e, dades[i][iComp]) * minuts;
+    if (num_(dades[i][iCar]) !== nova) { dades[i][iCar] = nova; canviades++; }
+    var idS = text_(dades[i][iSes]);
+    perSessio[idS] = (perSessio[idS] || 0) + nova;
+  }
+
+  sh.getRange(2, 1, dades.length, caps.length).setValues(dades);
+
+  // I el resum de cada sessio, que ha de quedar d'acord amb el detall.
+  var shS = full_('sessions');
+  var capsS = capcalera_(shS);
+  var iIdS = capsS.indexOf('id'), iCarS = capsS.indexOf('carrega');
+  if (shS.getLastRow() > 1 && iIdS >= 0 && iCarS >= 0) {
+    var ds = shS.getRange(2, 1, shS.getLastRow() - 1, capsS.length).getValues();
+    for (var j = 0; j < ds.length; j++) {
+      var id = text_(ds[j][iIdS]);
+      if (perSessio[id] !== undefined) ds[j][iCarS] = perSessio[id];
+    }
+    shS.getRange(2, 1, ds.length, capsS.length).setValues(ds);
+  }
+
+  Logger.log('Recalculades ' + canviades + ' files de ' + dades.length + '.' +
+             (desconegudes.length
+               ? '\nExercicis que ja no son al cataleg (NO tocats): ' + desconegudes.join(', ')
+               : ''));
+}
+
+/* Prova d'anada i tornada de desaEntrenament_ i getEntrenaments_.
+
+   Escriu una sessio de mentida amb data del 2020, la torna a llegir,
+   comprova els numeros i DESPRES L'ESBORRA. No toca cap dada real: la
+   data es tan antiga que no es pot confondre amb res, i al final no en
+   queda rastre.
+
+   S'executa a ma des de l'editor, no des de l'app. */
+function provaEntrenament() {
+  var DATA = '2020-01-01';
+  var out = [];
+  var problemes = 0;
+  function diu(ok, t) { out.push((ok ? 'BE   ' : 'MAL  ') + t); if (!ok) problemes++; }
+
+  var equip = llista_(configuracio_().equips)[0] || 'Sènior A';
+  var jo = { nom: 'Prova automatica', rol: 'director', equips: [], prova: true };
+  var idSessio = '';
+
+  try {
+    var cat = cataleg_();
+    var ids = Object.keys(cat);
+    if (ids.length < 3) {
+      Logger.log('MAL  El cataleg te ' + ids.length + ' exercicis. Executa omplirCataleg().');
+      return;
+    }
+
+    /* Es tria un exercici que NO pot ser competitiu i un que SI, per
+       comprovar que el bonus se suma on toca i enlloc mes. */
+    var sense = null, amb = null;
+    ids.forEach(function (id) {
+      if (!sense && cat[id].bonus === 0) sense = cat[id];
+      if (!amb && cat[id].bonus > 0) amb = cat[id];
+    });
+    if (!sense || !amb) {
+      Logger.log('MAL  Al cataleg hi ha d\'haver exercicis amb bonus i sense.');
+      return;
+    }
+
+    var esperat = sense.pes * 10                      // 10 min, sense bonus
+                + amb.pes * 20                        // 20 min, marcat NO competitiu
+                + (amb.pes + amb.bonus) * 15;         // 15 min, marcat SI competitiu
+    var minutsEsperats = 45;
+
+    // ---- desar ----
+    var r = JSON.parse(desaEntrenament_({
+      data: DATA, equip: equip, estat: 'fet',
+      exercicis: [
+        { exercici: sense.id, minuts: 10, competitiu: 'si' },   // no admet bonus: no ha de sumar
+        { exercici: amb.id,   minuts: 20, competitiu: 'no' },
+        { exercici: amb.id,   minuts: 15, competitiu: 'si' }
+      ]
+    }, jo).getContent());
+
+    diu(r.ok === true, 'desaEntrenament_ ha anat be' + (r.ok ? '' : ': ' + r.error));
+    if (!r.ok) { Logger.log(out.join('\n')); return; }
+    idSessio = r.data.id;
+    diu(r.data.minuts === minutsEsperats,
+        'minuts: ' + r.data.minuts + ' (esperat ' + minutsEsperats + ')');
+    diu(r.data.carrega === esperat,
+        'carrega: ' + r.data.carrega + ' (esperat ' + esperat + ')');
+    diu(!!idSessio, 'id de la sessio: ' + (idSessio ? 'si' : 'NO'));
+
+    // ---- tornar a desar el mateix dia: ha de corregir, no duplicar ----
+    var r2 = JSON.parse(desaEntrenament_({
+      data: DATA, equip: equip, estat: 'fet',
+      exercicis: [{ exercici: sense.id, minuts: 30, competitiu: 'no' }]
+    }, jo).getContent());
+    diu(r2.ok && r2.data.actualitzat === true, 'tornar a desar actualitza en comptes de duplicar');
+    diu(r2.ok && r2.data.id === idSessio, 'conserva el mateix id de sessio');
+    diu(r2.ok && r2.data.carrega === sense.pes * 30,
+        'la carrega es refa: ' + (r2.ok ? r2.data.carrega : '?') +
+        ' (esperat ' + (sense.pes * 30) + ')');
+
+    var shSE = full_('sessio_exercicis');
+    var capsSE = capcalera_(shSE);
+    var iSes = capsSE.indexOf('id_sessio');
+    var quantes = 0;
+    if (shSE.getLastRow() > 1) {
+      shSE.getRange(2, iSes + 1, shSE.getLastRow() - 1, 1).getValues()
+        .forEach(function (f) { if (text_(f[0]) === idSessio) quantes++; });
+    }
+    diu(quantes === 1, 'files d\'exercicis despres de refer: ' + quantes + ' (esperat 1)');
+
+    // ---- llegir ----
+    var g = JSON.parse(getEntrenaments_(equip, DATA, jo).getContent());
+    diu(g.ok === true, 'getEntrenaments_ ha anat be' + (g.ok ? '' : ': ' + g.error));
+    if (g.ok) {
+      var d = g.data.dies[DATA];
+      diu(!!d, 'el dia hi es a la resposta');
+      if (d) {
+        diu(d.estat === 'fet', 'estat: ' + d.estat);
+        diu(d.exercicis.length === 1, 'exercicis llegits: ' + d.exercicis.length);
+        diu(d.carrega === sense.pes * 30, 'carrega llegida: ' + d.carrega);
+      }
+      diu(g.data.pes_de_10 > 0, 'pes_de_10 que arriba a l\'app: ' + g.data.pes_de_10);
+    }
+
+    // ---- rebutjos que ha de fer ----
+    var mal1 = JSON.parse(desaEntrenament_({ data: DATA, equip: equip, estat: 'fet',
+      exercicis: [{ exercici: 'no-existeix', minuts: 10 }] }, jo).getContent());
+    diu(mal1.ok === false, 'rebutja un exercici desconegut');
+
+    var mal2 = JSON.parse(desaEntrenament_({ data: DATA, equip: equip, estat: 'fet',
+      exercicis: [{ exercici: sense.id, minuts: 0 }] }, jo).getContent());
+    diu(mal2.ok === false, 'rebutja 0 minuts');
+
+    var mal3 = JSON.parse(desaEntrenament_({ data: DATA, equip: equip, estat: 'inventat',
+      exercicis: [{ exercici: sense.id, minuts: 10 }] }, jo).getContent());
+    diu(mal3.ok === false, 'rebutja un estat que no existeix');
+
+    var mal4 = JSON.parse(desaEntrenament_({ data: DATA, equip: equip, estat: 'fet',
+      exercicis: [] }, jo).getContent());
+    diu(mal4.ok === false, 'rebutja una sessio sense exercicis');
+
+    /* ---- que no s'empassi el que desa la pantalla de sempre ----
+       La fila de Sessions la comparteixen les dues pantalles. Es simula
+       que l'entrenador hi havia posat una valoracio i l'objectiu per
+       l'altra banda, i es torna a desar la sessio: ho ha de respectar. */
+    var shS = full_('sessions');
+    var capsS = capcalera_(shS);
+    var nF = trobaPerClaus_(shS, capsS, [['data', DATA], ['equip', equip],
+                                         ['tipus', 'entrenament']]);
+    diu(nF > 0, 'la fila de la sessio hi es');
+    if (nF) {
+      var iV = capsS.indexOf('valoracio'), iO = capsS.indexOf('objectiu');
+      shS.getRange(nF, iV + 1).setValue(4);
+      shS.getRange(nF, iO + 1).setValue('SI');
+
+      var r3 = JSON.parse(desaEntrenament_({
+        data: DATA, equip: equip, estat: 'fet',
+        exercicis: [{ exercici: sense.id, minuts: 25, competitiu: 'no' }]
+      }, jo).getContent());
+
+      var ara = shS.getRange(nF, 1, 1, capsS.length).getValues()[0];
+      diu(r3.ok === true, 'torna a desar amb valoracio ja posada');
+      diu(num_(ara[iV]) === 4, 'conserva la valoracio: ' + ara[iV] + ' (esperat 4)');
+      diu(esSi_(ara[iO]) === true, 'conserva l\'objectiu: ' + ara[iO] + ' (esperat SI)');
+      diu(num_(ara[capsS.indexOf('carrega')]) === sense.pes * 25,
+          'i actualitza la carrega igualment: ' + ara[capsS.indexOf('carrega')]);
+    }
+
+  } catch (err) {
+    diu(false, 'ha petat: ' + (err && err.message ? err.message : err));
+  }
+
+  // ---- netejar, passi el que passi ----
+  try {
+    var esborrades = esborraEntrenamentDeProva_(DATA, equip);
+    out.push('');
+    out.push('Netejat: ' + esborrades.sessions + ' sessio/ns i ' +
+             esborrades.exercicis + ' fila/es d\'exercicis del ' + DATA + '.');
+  } catch (err2) {
+    out.push('');
+    out.push('ATENCIO: no he pogut esborrar la sessio de prova del ' + DATA +
+             ' (' + err2 + '). Esborra-la a ma.');
+    problemes++;
+  }
+
+  out.push(problemes ? '>>> ' + problemes + ' cosa/es per mirar' : '>>> TOT BE');
+  Logger.log(out.join('\n'));
+}
+
+
+/** Treu del full la sessio de prova i els seus exercicis. */
+function esborraEntrenamentDeProva_(data, equip) {
+  var fora = { sessions: 0, exercicis: 0 };
+  var ids = [];
+
+  var sh = full_('sessions');
+  var caps = capcalera_(sh);
+  var iD = caps.indexOf('data'), iE = caps.indexOf('equip'), iId = caps.indexOf('id');
+  if (sh.getLastRow() > 1) {
+    var dades = sh.getRange(2, 1, sh.getLastRow() - 1, caps.length).getValues();
+    for (var i = dades.length - 1; i >= 0; i--) {
+      if (dataISO_(dades[i][iD]) === data && text_(dades[i][iE]) === equip) {
+        ids.push(text_(dades[i][iId]));
+        sh.deleteRow(i + 2);
+        fora.sessions++;
+      }
+    }
+  }
+
+  var shSE = full_('sessio_exercicis');
+  var capsSE = capcalera_(shSE);
+  var iSes = capsSE.indexOf('id_sessio'), iDa = capsSE.indexOf('data');
+  if (shSE.getLastRow() > 1) {
+    var d2 = shSE.getRange(2, 1, shSE.getLastRow() - 1, capsSE.length).getValues();
+    for (var j = d2.length - 1; j >= 0; j--) {
+      var coincideix = (iDa >= 0 && dataISO_(d2[j][iDa]) === data) ||
+                       ids.indexOf(text_(d2[j][iSes])) !== -1;
+      if (coincideix) { shSE.deleteRow(j + 2); fora.exercicis++; }
+    }
+  }
+  return fora;
+}
+
+/* ------------------------------------------------------------------ *
  *  Panell del cos tecnic                                              *
  * ------------------------------------------------------------------ */
 
@@ -1743,7 +2268,8 @@ function doPost(e) {
     var usuari = usuariPerCodi_(codi);
     if (!usuari) return json_({ ok: false, error: 'CODI' });
 
-    if (action === 'saveSessio' || action === 'saveMinuts') {
+    if (action === 'saveSessio' || action === 'saveMinuts' ||
+        action === 'saveEntrenament') {
       var pany = LockService.getScriptLock();
       try {
         pany.waitLock(25000);
@@ -1753,6 +2279,7 @@ function doPost(e) {
       }
       try {
         if (action === 'saveSessio') return desaSessio_(body.payload || {}, usuari);
+        if (action === 'saveEntrenament') return desaEntrenament_(body.payload || {}, usuari);
         return desaMinuts_(body.payload || {}, usuari);
       } finally {
         pany.releaseLock();
@@ -1765,6 +2292,9 @@ function doPost(e) {
       case 'getPartit':   return getPartit_(dataISO_(body.data), text_(body.equip), usuari);
       case 'getSessio':
         return getSessio_(dataISO_(body.data), text_(body.equip), text_(body.tipus), usuari);
+      case 'getEntrenaments':
+        return getEntrenaments_(text_(body.equip), dataISO_(body.setmana), usuari);
+      case 'getCataleg':  return getCataleg_(usuari);
       case 'getResumSessions':
       case 'getResumPartits':
         return getResumPartits_(text_(body.equip), body.n, usuari);
