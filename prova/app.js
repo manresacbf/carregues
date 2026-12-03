@@ -649,10 +649,13 @@
       '<p class="meta" style="margin:2px 0 0">L&rsquo;última setmana és la que tens ' +
         'plantejada: encara no l&rsquo;han viscuda, i per això no hi ha res a comparar.</p>' +
       (desvi
+        /* No diu què s'ha de canviar ni ho canvia sol: l'ajust el decideixen
+           el director esportiu i el club mirant unes quantes setmanes. El
+           text només informa i diu que s'està revisant. */
         ? '<div class="avis-setm" style="margin-top:11px">Les setmanes passades les han ' +
           'sentides <b>un ' + Math.abs(desvi) + ' % més ' + (desvi > 0 ? 'dures' : 'suaus') +
-          '</b> del que estava previst. Si això es manté, els pesos dels exercicis es ' +
-          'queden curts.</div>'
+          '</b> del que estava previst. Amb poques setmanes això encara es mou molt: ' +
+          'ho estem revisant i ja direm si cal ajustar res.</div>'
         : '') +
     '</div>' +
 
