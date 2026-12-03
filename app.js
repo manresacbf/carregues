@@ -72,7 +72,7 @@ const DIES_CURT = ['dl', 'dm', 'dc', 'dj', 'dv', 'ds', 'dg'];
 /* La versio que s'esta executant. Ha de coincidir amb VERSIO del
    service-worker.js: es l'unica manera de saber, des del telefon, si l'app
    ja s'ha refrescat. */
-const VERSIO_APP = 'v45';
+const VERSIO_APP = 'v46';
 
 const CLAUS = {
   sessio: 'carregues.sessio',
@@ -1522,8 +1522,13 @@ function quiNecessitaUllada(visibles, diesEsperats) {
     });
   });
 
-  // 4. Qui no ha contestat. Sense aixo, cap dels avisos de sobre pot
-  //    saltar per ella: es el forat que fa invisibles les que pitjor estan.
+  /* 4. Qui no ha contestat NO fa targeta.
+     Es informacio que l'entrenador necessita -- mentre no contesti, cap
+     dels avisos de sobre pot saltar per ella -- pero no es el mateix que
+     les altres: no demana una decisio, demana que algu la piqui, i no te
+     sentit passar-la a la fisio. Surten totes juntes en una sola linia al
+     final de la llista. */
+  const senseResposta = [];
   visibles.forEach((j) => {
     let seus = 0, meus = 0;
     j.dies.forEach((d) => {
@@ -1532,11 +1537,10 @@ function quiNecessitaUllada(visibles, diesEsperats) {
       if (d.te_abans) meus++;
       if (d.te_despres) meus++;
     });
-    if (!seus || meus) return;
-    const f = fitxa(j.id, j.nom);
-    if (!f.marca) f.marca = 'Sense resposta';
-    f.senyals.push({ fort: false, text: 'No ha contestat cap dels ' + seus +
-                     (seus === 1 ? ' dia' : ' dies') + ' que han passat' });
+    // Si ja te targeta per una altra cosa, no es repeteix aqui: cada
+    // jugadora ha de sortir en un sol lloc, que es tot el sentit d'aixo.
+    if (!seus || meus || perId[j.id]) return;
+    senseResposta.push(j.nom);
   });
 
   /* Si ja s'ha decidit que es fa amb ella, la targeta ho diu i deixa de
@@ -1554,8 +1558,9 @@ function quiNecessitaUllada(visibles, diesEsperats) {
   });
 
   const rang = { roja: 0, taronja: 1, calma: 2 };
-  return ordre.sort((a, b) =>
+  ordre.sort((a, b) =>
     (rang[a.nivell] * 2 + (a.enMarxa ? 1 : 0)) - (rang[b.nivell] * 2 + (b.enMarxa ? 1 : 0)));
+  return { fitxes: ordre, sense: senseResposta };
 }
 
 /** Que toca fer ara. Un sol boto, el que toqui, i pot callar. */
@@ -1672,7 +1677,8 @@ function pintaPanellNou() {
     Math.max.apply(null, j.dies.map((d) => d.carrega || 0).concat([0]))).concat([1]));
 
   /* ---- la llista unica ---- */
-  const llista = quiNecessitaUllada(visibles, diesEsperats);
+  const ullada = quiNecessitaUllada(visibles, diesEsperats);
+  const llista = ullada.fitxes;
   const MAX_VISIBLES = 6;
   const targetes = llista.length
     ? llista.map((f, i) =>
@@ -1695,6 +1701,17 @@ function pintaPanellNou() {
         : '')
     : '<p class="meta" style="margin:0">Cap jugadora demana un cop d&rsquo;ull' +
       (equipPanell ? ' al ' + esc(equipPanell) : '') + ' aquesta setmana.</p>';
+
+  /* Les que no han contestat, totes en una. No es un boto: no hi ha res a
+     decidir, nomes cal saber de qui no en sabem res. */
+  const blocSense = ullada.sense.length
+    ? '<div class="sense-resp">' +
+        '<b>' + ullada.sense.length +
+          (ullada.sense.length === 1 ? ' sense resposta' : ' sense resposta') + '</b>' +
+        '<span>' + esc(ullada.sense.join(' · ')) + '</span>' +
+        '<span class="per">Mentre no contestin, cap av&iacute;s pot saltar per elles.</span>' +
+      '</div>'
+    : '';
 
   /* ---- la graella ---- */
   const capsDies = panell.dies.map((d) =>
@@ -1754,6 +1771,7 @@ function pintaPanellNou() {
       (llista.length
         ? '<p class="meta" style="margin:4px 0 0">Toca una targeta per dir qui se n&rsquo;ocupa.</p>'
         : '') +
+      blocSense +
     '</div>' +
 
     '<div class="card"><div class="eyebrow">La setmana</div>' +
@@ -1813,9 +1831,7 @@ function pintaPanellNou() {
           (diesEsperats.length
             ? diesEsperats.map((d) => esc(diaCurt(d)) + ' ' + esc(d.slice(8, 10))).join(', ')
             : 'cap encara') + '.' +
-          (c.sense.length
-            ? '<br><b>Sense cap resposta:</b> ' + esc(c.sense.join(', '))
-            : '') + '</p>' +
+          '</p>' +
         '<button type="button" class="enll" id="surt-staff">Sortir del panell</button>' +
       '</div>' +
     '</details>' +
@@ -2378,7 +2394,8 @@ function fitxaDeLaUllada(id) {
   if (!panell) return null;
   const visibles = jugadoresVisibles();
   const diesEsperats = diesComptats(visibles);
-  return quiNecessitaUllada(visibles, diesEsperats).filter((f) => f.id === id)[0] || null;
+  return quiNecessitaUllada(visibles, diesEsperats).fitxes
+    .filter((f) => f.id === id)[0] || null;
 }
 
 function pintaAlertaStaff(id) {
