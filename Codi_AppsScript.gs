@@ -214,6 +214,11 @@ var CONFIG_INICIAL = [
   ['mail_remitent', 'dt@manresacbf.com'],
   ['nom_remitent', 'Rendiment MCBF'],
 
+  /* A on han de contestar. Mentre el remitent no pugui ser l'adreca del
+     club, aixo es el que fa que una resposta vagi a parar al lloc bo en
+     comptes de a la bustia personal de qui te l'script. */
+  ['mail_respondre_a', 'dt@manresacbf.com'],
+
   // Minuts que es posen en afegir un exercici a una sessio.
   ['minuts_exercici', '10']
 ];
@@ -2101,6 +2106,10 @@ function provaRemitent() {
     out.push('     "Envia un missatge com a" > Afegeix una altra adreca. Google hi');
     out.push('     enviara un codi de verificacio que cal introduir.');
   }
+  var respon = text_(configuracio_().mail_respondre_a);
+  out.push('');
+  out.push('Les respostes aniran a: ' + (respon || "(res posat: a l'adreca del compte)") +
+           (respon && v === 'alies' ? ' -- no cal, el remitent ja es el bo' : ''));
   Logger.log(out.join('\n'));
 }
 
@@ -2138,6 +2147,11 @@ function enviaCorreuAlerta_(fila) {
   var opcions = {};
   if (mena === 'alies') opcions.from = rem;
   if (text_(conf.nom_remitent)) opcions.name = text_(conf.nom_remitent);
+  /* Si el remitent no pot ser el del club, almenys que les respostes hi
+     vagin. Sense aixo, contestar un avis enviaria el correu a la bustia
+     personal de qui te l'script, i alla no el llegeix el club. */
+  var respon = text_(conf.mail_respondre_a);
+  if (respon && mena !== 'alies') opcions.replyTo = respon;
 
   try {
     GmailApp.sendEmail(dest.join(','), assumpte, cos, opcions);
