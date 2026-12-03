@@ -72,7 +72,7 @@ const DIES_CURT = ['dl', 'dm', 'dc', 'dj', 'dv', 'ds', 'dg'];
 /* La versio que s'esta executant. Ha de coincidir amb VERSIO del
    service-worker.js: es l'unica manera de saber, des del telefon, si l'app
    ja s'ha refrescat. */
-const VERSIO_APP = 'v41';
+const VERSIO_APP = 'v42';
 
 const CLAUS = {
   sessio: 'carregues.sessio',
@@ -496,7 +496,7 @@ function obreApp(hash) {
 }
 
 const VISTES_STAFF = ['panell', 'fitxa', 'partit-staff', 'entreno-staff', 'resum-partits',
-                      'informes', 'informes-equip', 'planificar'];
+                      'informes', 'informes-equip', 'planificar', 'dia'];
 
 function ruta() {
   if (!sessio.codi) { pintaEntrada(); return; }
@@ -527,6 +527,8 @@ function ruta() {
   else if (r.vista === 'informes') pintaInformes();
   else if (r.vista === 'elmeuinforme') pintaElMeuInforme();
   else if (r.vista === 'informes-equip') pintaInformesEquip();
+  else if (r.vista === 'planificar') pintaPlanificar();
+  else if (r.vista === 'dia') pintaDiaPla(r.id);
   else pintaInici();
 
   window.scrollTo(0, 0);
@@ -1789,6 +1791,455 @@ function colorCarregaNou(v, max) {
   if (v === null || v === undefined) return '';
   const p = max > 0 ? v / max : 0;
   return 'background:rgba(var(--carrega-rgb),' + (0.16 + p * 0.64).toFixed(2) + ');';
+}
+
+
+/* ─────────────────────────────────────────────────────────────────────
+   14d. PLANIFICAR LA SETMANA I MUNTAR UN DIA
+
+   Nomes per als qui proven les novetats. La carrega que es veu aqui es
+   una PREVISUALITZACIO: qui la calcula de debo es el full, amb els pesos
+   de la pestanya Exercicis. L'app en porta aquesta copia per poder
+   ensenyar els numeros mentre es munta la sessio encara que al vestidor
+   no hi hagi cobertura.
+
+   Si algun dia el DT canvia un pes al full i encara no hem publicat una
+   versio nova de l'app, la previsualitzacio anira una mica desfasada
+   pero el que quedi guardat sera correcte, perque la multiplicacio de
+   debo la fa el full.
+   ───────────────────────────────────────────────────────────────────── */
+
+const BLOCS_EX = [
+  { id: 'esc', nom: 'Escalfament', items: [
+    { id: 'esc1', nom: 'Fora pista', pes: 1 },
+    { id: 'esc2', nom: 'Joc a pista', pes: 3 },
+    { id: 'esc3', nom: 'Tec-tac bàsic', pes: 4 }] },
+  { id: 'tir', nom: 'Tir', items: [
+    { id: 'tir1', nom: 'Volum estàtic', pes: 2 },
+    { id: 'tir2', nom: 'Volum en moviment', pes: 3 },
+    { id: 'tir3', nom: 'Tir competitiu', pes: 5 }] },
+  { id: 'tio', nom: 'Tècnica individual · atac', items: [
+    { id: 'tio1', nom: '1 esforç', pes: 5, bonus: 2 },
+    { id: 'tio2', nom: '2-3 esforços', pes: 6, bonus: 2 },
+    { id: 'tio3', nom: 'Continuat', pes: 9, bonus: 2 }] },
+  { id: 'tid', nom: 'Tècnica individual · defensa', items: [
+    { id: 'tid1', nom: '1 esforç', pes: 6, bonus: 2 },
+    { id: 'tid2', nom: '2-3 esforços', pes: 8, bonus: 2 },
+    { id: 'tid3', nom: 'Continuat', pes: 10, bonus: 2 }] },
+  { id: '1x1', nom: '1x1', items: [
+    { id: 'u1', nom: 'Mitja pista', pes: 7, bonus: 2 },
+    { id: 'u2', nom: 'Pista completa', pes: 9, bonus: 2 },
+    { id: 'u3', nom: 'Més de 2 esforços', pes: 14, bonus: 2 }] },
+  { id: '2x2', nom: '2x2', items: [
+    { id: 'd1', nom: 'Mitja pista', pes: 10, bonus: 2 },
+    { id: 'd2', nom: 'Pistes reduïdes', pes: 11, bonus: 2 },
+    { id: 'd3', nom: '2x0 + oposició', pes: 12, bonus: 2 },
+    { id: 'd4', nom: 'Continuat', pes: 14, bonus: 2 }] },
+  { id: '3x3', nom: '3x3', items: [
+    { id: 't1', nom: 'Mitja pista', pes: 11, bonus: 2 },
+    { id: 't2', nom: 'Pistes reduïdes', pes: 12, bonus: 2 },
+    { id: 't3', nom: '3x0 + oposició', pes: 13, bonus: 2 },
+    { id: 't4', nom: 'Continuat', pes: 15, bonus: 2 }] },
+  { id: '4x4', nom: '4x4', items: [
+    { id: 'q1', nom: 'Mitja pista', pes: 12, bonus: 3 },
+    { id: 'q2', nom: 'Pistes reduïdes', pes: 14, bonus: 3 },
+    { id: 'q3', nom: '4x0 + oposició', pes: 15, bonus: 3 },
+    { id: 'q4', nom: 'Continuat', pes: 17, bonus: 3 }] },
+  { id: '5x5', nom: '5x5', items: [
+    { id: 'c1', nom: 'Mitja pista', pes: 12, bonus: 4 },
+    { id: 'c2', nom: 'Pistes reduïdes', pes: 15, bonus: 4 },
+    { id: 'c3', nom: '5x0 + oposició', pes: 16, bonus: 4 },
+    { id: 'c4', nom: 'Continuat', pes: 20, bonus: 4 }] },
+  { id: 'sup1', nom: 'Superioritats +1', items: [
+    { id: 's11', nom: 'Mitja pista', pes: 10, bonus: 3 },
+    { id: 's12', nom: 'Pistes reduïdes', pes: 12, bonus: 3 },
+    { id: 's13', nom: 'Continuat', pes: 15, bonus: 3 }] },
+  { id: 'sup2', nom: 'Superioritats +2', items: [
+    { id: 's21', nom: 'Mitja pista', pes: 9, bonus: 3 },
+    { id: 's22', nom: 'Pistes reduïdes', pes: 11, bonus: 3 },
+    { id: 's23', nom: 'Continuat', pes: 14, bonus: 3 }] }
+];
+
+/* El nom tot sol no identifica res: "Mitja pista" surt a set blocs i
+   "Continuat" a sis. Sempre va amb el bloc al davant. */
+const EXERCICIS_EX = {};
+BLOCS_EX.forEach((b) => b.items.forEach((it) => {
+  EXERCICIS_EX[it.id] = { id: it.id, nom: it.nom, pes: it.pes, bonus: it.bonus || 0,
+                          bloc: b.id, blocNom: b.nom };
+}));
+
+let setmanaPlan = null;      // el que ha tornat getEntrenaments
+let diaPlan = 0;             // quin dia s'esta mirant (0 = dilluns)
+let blocObertPlan = '';      // quin bloc d'exercicis es queda obert
+let desantPla = false;
+
+/* Els fulls i la gent d'aqui escriuen els decimals amb coma. */
+function coma(n) { return String(n).replace('.', ','); }
+function mil(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
+
+function exerciciEx(id) { return EXERCICIS_EX[id] || null; }
+
+function pesAplicatEx(t) {
+  const e = exerciciEx(t.exercici);
+  if (!e) return 0;
+  return e.pes + (t.competitiu && e.bonus ? e.bonus : 0);
+}
+
+function totalsEx(tasques) {
+  let min = 0, car = 0;
+  (tasques || []).forEach((t) => { min += (t.minuts || 0); car += pesAplicatEx(t) * (t.minuts || 0); });
+  const p10 = (setmanaPlan && setmanaPlan.pes_de_10) || 14;
+  return { min: min, car: car, duresa: min ? Math.min(10, (car / min) / p10 * 10) : 0 };
+}
+
+/** L'equip del qui mira. Cada entrenador en te un; el director, el filtrat. */
+function equipDelPla() {
+  const seus = elsMeusEquips();
+  if (equipPanell && seus.indexOf(equipPanell) !== -1) return equipPanell;
+  return seus[0] || '';
+}
+
+/** Els dies que hi ha partit, deduits del panell: un dia amb partit es un
+ *  dia on alguna jugadora te minuts jugats. */
+function diesDePartit() {
+  const amb = {};
+  ((panell && panell.jugadores) || []).forEach((j) =>
+    (j.dies || []).forEach((d) => { if (d.te_partit) amb[d.data] = true; }));
+  return amb;
+}
+
+/* ---- la setmana ---- */
+
+async function pintaPlanificar() {
+  if (!esStaff() || !esProva()) { ves('#/panell'); return; }
+  $('#titol').textContent = 'Planificar';
+  /* Sense panell no hi ha ni dies ni equip: aixo passa si s'hi arriba
+     escrivint l'adreca. */
+  if (!panell) { ves('#/panell'); return; }
+
+  const equip = equipDelPla();
+  if (!equip) {
+    $('#contingut').innerHTML = '<p class="buit">No tens cap equip assignat.</p>';
+    return;
+  }
+
+  if (!setmanaPlan || setmanaPlan.setmana !== setmanaPanell || setmanaPlan.equip !== equip) {
+    $('#contingut').innerHTML = '<p class="buit">Carregant…<br>' +
+      '<span class="meta">El full sol trigar uns segons.</span></p>';
+    try {
+      const res = await api('getEntrenaments', { equip: equip, setmana: setmanaPanell }, 3);
+      if (!res || !res.ok) throw new Error((res && res.error) || 'Error');
+      setmanaPlan = res.data;
+    } catch (e) {
+      $('#contingut').innerHTML = '<p class="buit">No s&#39;ha pogut carregar: ' +
+        esc(String(e && e.message ? e.message : e)) + '</p>';
+      return;
+    }
+    if (rutaActual().vista !== 'planificar') return;
+  }
+  pintaSetmanaPla();
+}
+
+function pintaSetmanaPla() {
+  const dies = (panell && panell.dies) || [];
+  const avui = avuiISO();
+  const partits = diesDePartit();
+  let total = 0, dur = { car: -1, i: -1 }, iPartit = -1;
+
+  const info = dies.map((d, i) => {
+    const s = (setmanaPlan.dies || {})[d] || null;
+    const t = s ? totalsEx(s.exercicis) : { min: 0, car: 0, duresa: 0 };
+    if (s) total += t.car;
+    if (t.car > dur.car) dur = { car: t.car, i: i };
+    if (partits[d]) iPartit = i;
+    return { data: d, s: s, t: t, partit: !!partits[d] };
+  });
+
+  const files = info.map((x, i) => {
+    let que, det, car;
+    if (x.s) {
+      const n = (x.s.exercicis || []).length;
+      que = n + (n === 1 ? ' exercici' : ' exercicis') +
+        '<span class="marca ' + (x.s.estat === 'fet' ? 'conf">fet' : 'plan">previst') + '</span>';
+      det = x.t.min + ' min &middot; duresa ' + coma(x.t.duresa.toFixed(1));
+      car = mil(x.t.car) + '<small>prevista</small>';
+    } else if (x.partit) {
+      que = 'Partit';
+      det = 'La c&agrave;rrega surt dels minuts jugats';
+      car = '<span style="color:var(--text-dim)">&mdash;</span>';
+    } else {
+      que = 'Sense res previst';
+      det = 'Toca per muntar-lo';
+      car = '<span style="color:var(--text-dim)">&mdash;</span>';
+    }
+    return '<button type="button" class="dia-fila' +
+        (x.data === avui ? ' avui' : '') + (x.partit && !x.s ? ' partit' : '') +
+        (!x.s && !x.partit ? ' cap' : '') + '" data-dia="' + i + '">' +
+        '<span class="qd">' + esc(diaCurt(x.data)) + '<small>' + esc(x.data.slice(8, 10)) + '</small></span>' +
+        '<span class="que">' + que + '</span>' +
+        '<span class="car">' + car + '</span>' +
+        '<span class="det">' + det + '</span>' +
+      '</button>';
+  }).join('');
+
+  const mitjana = setmanaPlan.mitjana_previa;
+  const rel = mitjana ? total / mitjana : null;
+  const avisos = [];
+  if (rel !== null && rel > 1.25) {
+    avisos.push('Aquesta setmana en preveus un <b>' + Math.round((rel - 1) * 100) +
+      ' % m&eacute;s</b> que la mitjana de les setmanes anteriors.');
+  }
+  if (iPartit > 0 && dur.i === iPartit - 1 && dur.car > 0) {
+    avisos.push('El dia m&eacute;s dur el tens <b>just abans del partit</b>.');
+  }
+
+  $('#contingut').innerHTML =
+    '<div class="panell-nou">' +
+    '<p class="meta" style="margin:0 0 14px">' + esc(equipDelPla()) + ' &middot; setmana del ' +
+      esc(formatDia(setmanaPlan.setmana)) + '</p>' +
+
+    '<div class="card"><div class="eyebrow">El que tens plantejat</div>' +
+      '<div style="margin-top:10px">' + files + '</div>' +
+    '</div>' +
+
+    '<div class="card"><div class="eyebrow">Com queda la setmana</div>' +
+      '<div class="duo" style="margin-top:10px">' +
+        '<div><div class="xifra">' + mil(total) + '</div>' +
+          '<div class="et">c&agrave;rrega prevista</div></div>' +
+        '<div><div class="xifra"' + (rel !== null && rel > 1.25 ? ' style="color:var(--avis)"' : '') + '>' +
+          (rel === null ? '—'
+            : (rel >= 1 ? '+' : '&minus;') + Math.round(Math.abs(rel - 1) * 100) + ' %') +
+          '</div><div class="et">respecte les anteriors</div></div>' +
+      '</div>' +
+      (avisos.length ? '<div class="avis-setm">' + avisos.join(' ') + '</div>' : '') +
+      '<p class="meta" style="margin:10px 0 0">' +
+        (mitjana
+          ? 'Mitjana de les ' + setmanaPlan.setmanes_previes +
+            (setmanaPlan.setmanes_previes === 1 ? ' setmana anterior' : ' setmanes anteriors') +
+            ': <b>' + mil(mitjana) + '</b>. Nom&eacute;s hi compta el que est&agrave; fet.'
+          : 'Encara no hi ha cap setmana confirmada amb qu&egrave; comparar.') +
+      '</p>' +
+    '</div>' +
+
+    '<p class="meta" style="margin:14px 2px 0">Toca un dia per muntar-lo o canviar-lo. ' +
+      'Mentre sigui un pla <b>no suma c&agrave;rrega a ning&uacute;</b>.</p>' +
+    '</div>';
+
+  $$('#contingut [data-dia]').forEach((b) => b.addEventListener('click', () => {
+    blocObertPlan = '';
+    ves('#/dia/' + b.getAttribute('data-dia'));
+  }));
+}
+
+/* ---- un dia ---- */
+
+function pintaDiaPla(id) {
+  if (!esStaff() || !esProva()) { ves('#/panell'); return; }
+  const i = Math.max(0, Math.min(6, Number(id) || 0));
+  diaPlan = i;
+  const dies = (panell && panell.dies) || [];
+  const data = dies[i];
+  if (!setmanaPlan || !data) { ves('#/planificar'); return; }
+
+  const avui = avuiISO();
+  $('#titol').textContent = data === avui ? 'Avui' : 'Dia ' + data.slice(8, 10);
+
+  // La copia de treball viu a setmanaPlan: aixi tornar enrere i endavant
+  // no perd el que s'estava muntant.
+  if (!setmanaPlan.dies) setmanaPlan.dies = {};
+  if (!setmanaPlan.dies[data]) {
+    setmanaPlan.dies[data] = { id: '', estat: 'previst', minuts: 0, carrega: 0, exercicis: [] };
+  }
+  pintaDiaPlaCos();
+}
+
+function pintaDiaPlaCos() {
+  const data = (panell.dies || [])[diaPlan];
+  const d = setmanaPlan.dies[data];
+  const t = totalsEx(d.exercicis);
+  const avui = avuiISO();
+  const passat = data <= avui;
+
+  const tasques = (d.exercicis || []).map((x, i) => {
+    const e = exerciciEx(x.exercici);
+    if (!e) return '';
+    return '<div class="tasca">' +
+        '<span class="nom"><span class="bl">' + esc(e.blocNom) + '</span>' + esc(e.nom) + '</span>' +
+        '<span class="mins">' +
+          '<button type="button" class="pas" data-menys="' + i + '" aria-label="Menys minuts">&minus;</button>' +
+          '<span class="valor">' + x.minuts + '<small>min</small></span>' +
+          '<button type="button" class="pas" data-mes="' + i + '" aria-label="M&eacute;s minuts">+</button>' +
+          '<button type="button" class="treu" data-treu="' + i + '" aria-label="Treure">&#10005;</button>' +
+        '</span>' +
+        '<span class="sota">' +
+          (e.bonus
+            ? '<button type="button" class="comp' + (x.competitiu ? ' si' : '') +
+              '" data-comp="' + i + '" aria-pressed="' + (x.competitiu ? 'true' : 'false') + '">' +
+              (x.competitiu ? '&#10003; ' : '') + 'Competitiu</button>'
+            : '') +
+        '</span>' +
+      '</div>';
+  }).join('');
+
+  /* Els onze blocs, plegats: son trenta-set exercicis i oberts de serie
+     farien quatre pantalles de llista abans d'arribar a res mes. */
+  const llista = BLOCS_EX.map((b) =>
+    '<details class="bloc-ex"' + (blocObertPlan === b.id ? ' open' : '') +
+        ' data-bloc="' + b.id + '">' +
+      '<summary><span class="nb">' + esc(b.nom) + '</span>' +
+        '<span class="quants">' + b.items.length + '</span></summary>' +
+      '<div class="xips">' +
+        b.items.map((it) => '<button type="button" class="xip-ex" data-afegir="' + it.id + '">' +
+          esc(it.nom) + '</button>').join('') +
+      '</div>' +
+    '</details>').join('');
+
+  // L'ultima sessio confirmada d'aquesta setmana, per al boto de repetir.
+  let ultim = null, ultimDia = '';
+  (panell.dies || []).forEach((dd, k) => {
+    if (k >= diaPlan) return;
+    const s = setmanaPlan.dies[dd];
+    if (s && s.estat === 'fet' && (s.exercicis || []).length) { ultim = s; ultimDia = dd; }
+  });
+
+  $('#contingut').innerHTML =
+    '<div class="panell-nou">' +
+    '<p class="meta" style="margin:0 0 14px">' + esc(diaCurt(data)) + ' ' + esc(formatDia(data)) +
+      (data === avui ? ' &middot; avui' : '') + ' &middot; ' + esc(equipDelPla()) + '</p>' +
+
+    (ultim
+      ? '<button type="button" class="repeteix" id="repetir">' +
+          '<span class="ic">&#8634;</span>' +
+          '<span><b>Com el de ' + esc(diaLlargDia(ultimDia)) + '</b>' +
+          '<span>' + ultim.exercicis.length + ' exercicis &middot; ' +
+            totalsEx(ultim.exercicis).min + ' min &middot; el canvies despr&eacute;s si cal</span></span>' +
+        '</button>'
+      : '') +
+
+    '<div class="card"><div class="eyebrow">Qu&egrave; hi ha previst</div>' +
+      '<div style="margin-top:10px">' + tasques + '</div>' +
+      (d.exercicis.length ? '' :
+        '<p class="meta" style="margin:2px 0 0">Encara no hi ha cap exercici. ' +
+        'Toca&rsquo;n un de la llista de sota.</p>') +
+    '</div>' +
+
+    '<div class="card"><div class="eyebrow">Afegir-hi un exercici</div>' +
+      '<div style="margin-top:8px">' + llista + '</div>' +
+    '</div>' +
+
+    '<div class="card"><div class="eyebrow">La sessi&oacute;</div>' +
+      '<div class="duo" style="margin-top:10px">' +
+        '<div><div class="xifra">' + t.min + '</div><div class="et">minuts</div></div>' +
+        '<div><div class="xifra">' + mil(t.car) + '</div>' +
+          '<div class="et">c&agrave;rrega prevista</div></div>' +
+      '</div>' +
+      '<p class="meta" style="margin:10px 0 0">' + (t.min
+        ? 'Equival a una duresa de <b>' + coma(t.duresa.toFixed(1)) + ' sobre 10</b>, que &eacute;s ' +
+          'el que despr&eacute;s compararem amb el que diguin elles.'
+        : 'Afegeix-hi exercicis i aqu&iacute; hi sortir&agrave; la c&agrave;rrega prevista.') + '</p>' +
+    '</div>' +
+
+    '<button class="btn" id="desa-dia"' + (d.exercicis.length && !desantPla ? '' : ' disabled') + '>' +
+      (desantPla ? 'Desant…' : (passat ? 'Confirmar la sessi&oacute;' : 'Desar el pla')) + '</button>' +
+    (passat
+      ? '<button type="button" class="despres" id="nomes-pla"' + (desantPla ? ' disabled' : '') + '>' +
+        'Nom&eacute;s desar-ho com a pla &rarr;</button>'
+      : '') +
+    '<p class="meta" id="avis-dia" style="text-align:center; margin-top:10px; min-height:18px">' +
+      (passat
+        ? 'En confirmar-ho, la c&agrave;rrega ja compta per a l&rsquo;equip.'
+        : 'Mentre sigui un pla <b>no suma c&agrave;rrega a ning&uacute;</b>.') + '</p>' +
+    '</div>';
+
+  const refes = () => pintaDiaPlaCos();
+
+  $$('#contingut [data-menys]').forEach((b) => b.addEventListener('click', () => {
+    const i = Number(b.getAttribute('data-menys'));
+    d.exercicis[i].minuts = Math.max(1, d.exercicis[i].minuts - 1); refes();
+  }));
+  $$('#contingut [data-mes]').forEach((b) => b.addEventListener('click', () => {
+    const i = Number(b.getAttribute('data-mes'));
+    d.exercicis[i].minuts = Math.min(180, d.exercicis[i].minuts + 1); refes();
+  }));
+  $$('#contingut [data-treu]').forEach((b) => b.addEventListener('click', () => {
+    d.exercicis.splice(Number(b.getAttribute('data-treu')), 1); refes();
+  }));
+  $$('#contingut [data-comp]').forEach((b) => b.addEventListener('click', () => {
+    const i = Number(b.getAttribute('data-comp'));
+    d.exercicis[i].competitiu = !d.exercicis[i].competitiu; refes();
+  }));
+  $$('#contingut [data-afegir]').forEach((b) => b.addEventListener('click', () => {
+    // El bloc d'on surt es queda obert: si es tanqués, afegir-ne dos del
+    // mateix bloc voldria dir desplegar-lo cada vegada.
+    const det = b.closest('details.bloc-ex');
+    blocObertPlan = det ? det.getAttribute('data-bloc') : '';
+    d.exercicis.push({ exercici: b.getAttribute('data-afegir'),
+                       minuts: setmanaPlan.minuts_exercici || 10, competitiu: false });
+    refes();
+  }));
+  if ($('#repetir')) {
+    $('#repetir').addEventListener('click', () => {
+      d.exercicis = ultim.exercicis.map((x) => ({ exercici: x.exercici, minuts: x.minuts,
+                                                  competitiu: !!x.competitiu }));
+      refes();
+    });
+  }
+
+  if ($('#desa-dia')) $('#desa-dia').addEventListener('click', () => desaDiaPla(passat ? 'fet' : 'previst'));
+  if ($('#nomes-pla')) $('#nomes-pla').addEventListener('click', () => desaDiaPla('previst'));
+}
+
+/** "dilluns", "dimecres"... a partir d'una data ISO. */
+function diaLlargDia(iso) {
+  const noms = { dl: 'dilluns', dm: 'dimarts', dc: 'dimecres', dj: 'dijous',
+                 dv: 'divendres', ds: 'dissabte', dg: 'diumenge' };
+  return noms[diaCurt(iso)] || formatDia(iso);
+}
+
+async function desaDiaPla(estat) {
+  if (desantPla) return;
+  const data = (panell.dies || [])[diaPlan];
+  const d = setmanaPlan.dies[data];
+  if (!d || !d.exercicis.length) return;
+
+  desantPla = true;
+  pintaDiaPlaCos();
+  $('#avis-dia').textContent = 'Desant…';
+
+  try {
+    const res = await api('saveEntrenament', {
+      payload: {
+        id: d.id || '', data: data, equip: equipDelPla(), estat: estat,
+        exercicis: d.exercicis.map((x) => ({
+          exercici: x.exercici, minuts: x.minuts, competitiu: x.competitiu ? 'si' : 'no'
+        }))
+      }
+    }, 2);
+    if (!res || !res.ok) throw new Error((res && res.error) || 'Error');
+
+    // El full mana: es guarda el que ell diu que ha quedat.
+    d.id = res.data.id;
+    d.estat = res.data.estat;
+    d.minuts = res.data.minuts;
+    d.carrega = res.data.carrega;
+    desantPla = false;
+
+    /* El bloc d'avui del panell llegeix l'estat de la sessio, i ara ha
+       canviat. No es buida el panell -- el planificador llegeix panell.dies
+       tot seguit, i tornar a demanar-lo son quinze segons -- sino que
+       s'actualitza nomes el que ha canviat. */
+    if (panell && panell.entrenaments) {
+      panell.entrenaments[data] = { id: d.id, equip: equipDelPla(), estat: d.estat,
+                                    minuts: d.minuts, carrega: d.carrega };
+    }
+    avisa(estat === 'fet' ? 'Sessió confirmada' : 'Pla desat');
+    ves('#/planificar');
+  } catch (e) {
+    desantPla = false;
+    pintaDiaPlaCos();
+    $('#avis-dia').innerHTML = '<span style="color:var(--vermell)">No s&#39;ha pogut desar: ' +
+      esc(String(e && e.message ? e.message : e)) + '</span>';
+  }
 }
 
 
@@ -3076,7 +3527,9 @@ async function arrenca() {
   $('#form-codi').addEventListener('submit', entraAmbCodi);
   $('#enrere').addEventListener('click', () => {
     const r = rutaActual();
-    if (r.vista === 'fitxa' || r.vista === 'partit-staff' || r.vista === 'entreno-staff') ves('#/panell');
+    if (r.vista === 'fitxa' || r.vista === 'partit-staff' || r.vista === 'entreno-staff' ||
+        r.vista === 'planificar') ves('#/panell');
+    else if (r.vista === 'dia') ves('#/planificar');
     else if (['abans', 'despres', 'partit', 'resum'].indexOf(r.vista) !== -1) ves('#/inici');
     else if (history.length > 1) history.back();
     else ves(esStaff() ? '#/panell' : '#/inici');

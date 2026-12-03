@@ -476,6 +476,89 @@
   .panell-nou .mes-llista button.enll .ic{flex:0 0 auto; font-size:17px;}
   .panell-nou .mes-setm{display:flex; align-items:center; gap:8px; margin-top:2px;}
   .panell-nou .mes-setm .meta{flex:1; text-align:center;}
+
+  /* ── Variables que el panell de sempre no te i que aquestes pantalles
+        necessiten. Van dins de .panell-nou, com la resta. ── */
+  .panell-nou{
+    --pink-text:var(--pink);
+    --ok-tenue:rgba(51,192,111,.45);
+    --avis-fons:rgba(245,165,36,.09);
+  }
+
+  /* ── Planificar la setmana i muntar un dia ── */
+  .panell-nou .dia-fila{display:grid; grid-template-columns:52px 1fr auto; gap:3px 11px; align-items:center;
+            width:100%; text-align:left; background:var(--bg-alt); border:1px solid var(--line);
+            border-radius:11px; padding:11px; color:var(--text); margin-bottom:8px;}
+  .panell-nou .dia-fila.avui{border-color:var(--pink-dim);}
+  .panell-nou .dia-fila.partit{border-style:dashed;}
+  .panell-nou .dia-fila .qd{grid-column:1/2; grid-row:1/3; font-weight:800; font-size:12px;
+                letter-spacing:.05em; text-transform:uppercase; color:var(--text-dim); line-height:1.3;}
+  .panell-nou .dia-fila.avui .qd{color:var(--pink-text);}
+  .panell-nou .dia-fila .qd small{display:block; font-size:15px; letter-spacing:0; color:var(--text);}
+  .panell-nou .dia-fila .que{grid-column:2/3; grid-row:1/2; font-weight:600; font-size:14.5px; min-width:0;}
+  .panell-nou .dia-fila .det{grid-column:2/3; grid-row:2/3; min-width:0; color:var(--text-dim);
+                 font-size:12px; font-variant-numeric:tabular-nums;}
+  .panell-nou .dia-fila .car{grid-column:3/4; grid-row:1/3; text-align:right; font-weight:800;
+                 font-size:15px; font-variant-numeric:tabular-nums; white-space:nowrap;}
+  .panell-nou .dia-fila .car small{display:block; font-size:10px; font-weight:500; color:var(--text-dim);}
+  .panell-nou .dia-fila.cap .que{color:var(--text-dim); font-weight:500;}
+  .panell-nou .marca{display:inline-block; font-size:10.5px; font-weight:700; letter-spacing:.06em;
+         text-transform:uppercase; border-radius:4px; padding:1px 6px; margin-left:6px;
+         vertical-align:1px;}
+  .panell-nou .marca.conf{color:var(--ok); border:1px solid var(--ok-tenue);}
+  .panell-nou .marca.plan{color:var(--text-dim); border:1px solid var(--line);}
+  .panell-nou .duo{display:flex; gap:10px;}
+  .panell-nou .duo>div{flex:1; background:var(--bg-alt); border:1px solid var(--line);
+           border-radius:11px; padding:11px 12px; min-width:0;}
+  .panell-nou .duo .xifra{font-size:25px; font-weight:800; line-height:1.1; font-variant-numeric:tabular-nums;}
+  .panell-nou .duo .et{color:var(--text-dim); font-size:11.5px; margin-top:2px;}
+  .panell-nou .avis-setm{border-left:3px solid var(--avis); background:var(--avis-fons);
+             border-radius:0 10px 10px 0; padding:10px 12px; margin-top:11px; font-size:13.5px;}
+  .panell-nou .avis-setm b{color:var(--avis);}
+  .panell-nou .tasca{display:grid; grid-template-columns:1fr auto; gap:4px 10px; background:var(--bg-alt);
+         border:1px solid var(--line); border-radius:11px; padding:10px 11px;
+         align-items:center; margin-bottom:8px;}
+  .panell-nou .tasca .nom{grid-column:1/2; grid-row:1/2; font-weight:600; font-size:14.5px; min-width:0;}
+  .panell-nou .tasca .nom .bl{display:block; font-weight:700; font-size:10.5px; letter-spacing:.09em;
+                  text-transform:uppercase; color:var(--text-dim); margin-bottom:1px;}
+  .panell-nou .tasca .sota{grid-column:1/2; grid-row:2/3; color:var(--text-dim); font-size:12px;
+               font-variant-numeric:tabular-nums;}
+  .panell-nou .comp{background:transparent; border:1px solid var(--line); border-radius:999px;
+        color:var(--text-dim); font-family:inherit; font-size:12px; font-weight:600;
+        padding:4px 11px; min-height:30px; margin-top:3px;}
+  .panell-nou .comp.si{background:var(--pink); border-color:var(--pink); color:#fff;}
+  .panell-nou .tasca .mins{grid-column:2/3; grid-row:1/3; display:flex; align-items:center; gap:2px;}
+  .panell-nou .pas{width:32px; height:32px; border-radius:9px; background:transparent;
+       border:1px solid var(--line); color:var(--text); font-size:17px; line-height:1;
+       display:grid; place-items:center;}
+  .panell-nou .valor{min-width:54px; text-align:center; font-weight:700; font-size:15px;
+         font-variant-numeric:tabular-nums;}
+  .panell-nou .valor small{display:block; font-size:10px; font-weight:500; color:var(--text-dim);}
+  .panell-nou .treu{background:transparent; border:0; color:var(--text-dim); font-size:18px;
+        padding:0 2px; line-height:1;}
+  .panell-nou .repeteix{display:flex; align-items:center; gap:12px; width:100%; background:var(--bg-alt);
+            border:1px solid var(--line); border-radius:14px; padding:13px 14px;
+            color:var(--text); text-align:left; margin-bottom:12px;}
+  .panell-nou .repeteix .ic{font-size:20px; line-height:1;}
+  .panell-nou .repeteix b{display:block; font-size:15.5px;}
+  .panell-nou .repeteix span{color:var(--text-dim); font-size:12.5px;}
+  .panell-nou .xips{display:flex; flex-wrap:wrap; gap:7px;}
+  .panell-nou .xip-ex{background:var(--bg-alt); color:var(--text); border:1px solid var(--line);
+          border-radius:999px; padding:7px 12px; font-size:13.5px; min-height:36px;}
+  .panell-nou details.bloc-ex{border-bottom:1px solid var(--line);}
+  .panell-nou details.bloc-ex:last-child{border-bottom:0;}
+  .panell-nou details.bloc-ex summary{
+    list-style:none; cursor:pointer; display:flex; align-items:center; gap:10px;
+    min-height:var(--toc); padding:4px 0; font-size:15px; font-weight:600;}
+  .panell-nou details.bloc-ex summary::-webkit-details-marker{display:none;}
+  .panell-nou details.bloc-ex summary .nb{flex:1; min-width:0;}
+  .panell-nou details.bloc-ex summary .quants{font-size:12.5px; font-weight:600; color:var(--text-dim);
+    border:1px solid var(--line); border-radius:999px; padding:1px 8px;}
+  .panell-nou details.bloc-ex summary::after{
+    content:'›'; font-size:19px; line-height:1; color:var(--text-dim);
+    transform:rotate(90deg); transition:transform .15s;}
+  .panell-nou details.bloc-ex[open] summary::after{transform:rotate(-90deg);}
+  .panell-nou details.bloc-ex .xips{padding:2px 0 12px;}
 </style>
 </head>
 <body>
