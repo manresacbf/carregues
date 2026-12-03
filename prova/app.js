@@ -821,11 +821,14 @@
               'aria-label="Treure">&#10005;</button>' +
           '</span>' +
           '<span class="sota">' +
+            /* Els que no poden ser competitius no diuen res: abans hi havia
+               un "No pot ser competitiu" que sortia a cada escalfament i a
+               cada tir, i era soroll a canvi de cap informacio. */
             (e.comp
               ? '<button type="button" class="comp' + (x.comp ? ' si' : '') +
                 '" data-comp="' + i + '" aria-pressed="' + (x.comp ? 'true' : 'false') + '">' +
                 (x.comp ? '&#10003; ' : '') + 'Competitiu</button>'
-              : '<span class="no-comp">No pot ser competitiu</span>') +
+              : '') +
           '</span>' +
         '</div>';
     }).join('');

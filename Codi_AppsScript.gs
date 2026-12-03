@@ -70,16 +70,58 @@ var FULLS = {
     // rol: 'director' (ho veu tot) o 'entrenador' (nomes els seus equips).
     // equips: llista separada per comes. Un entrenador sense equips no veu
     // res: val mes que es quedi curt que no pas que ho obri tot per error.
-    capcalera: ['pin', 'nom', 'rol', 'equips'],
-    text: ['pin', 'equips']
+    // prova: 'si' nomes als entrenadors que estan provant les novetats
+    // (planificar i confirmar sessions). La resta veu el panell de sempre.
+    // Es una columna i no una branca de codi: aixi s'hi posa i es treu gent
+    // sense publicar res.
+    capcalera: ['pin', 'nom', 'rol', 'equips', 'prova'],
+    text: ['pin', 'equips', 'prova']
   },
   // Una fila per partit o entrenament, escrita per l'entrenador.
   sessions: {
     nom: 'Sessions',
     clau: 'id',
+    // estat: 'previst' mentre nomes es un pla i 'fet' quan l'entrenador
+    // confirma que s'ha fet. Un pla NO suma carrega a ningu: nomes compta
+    // el que esta fet.
+    // minuts_total i carrega son el resum del que hi ha a Exercicis sessio.
+    // Es guarden per no haver de sumar trenta files cada cop que s'obre el
+    // panell, pero els que manen son els de la pestanya de detall.
     capcalera: ['id', 'data', 'equip', 'tipus', 'responsable', 'valoracio',
-                'objectiu', 'comentari', 'timestamp'],
-    text: ['id', 'data', 'tipus', 'objectiu', 'timestamp']
+                'objectiu', 'comentari', 'timestamp', 'estat', 'minuts_total', 'carrega'],
+    text: ['id', 'data', 'tipus', 'objectiu', 'timestamp', 'estat']
+  },
+
+  /* El cataleg d'exercicis, tal com el va definir el director esportiu.
+     Aqui es la REFERENCIA llegible i la font per recalcular: l'app en porta
+     una copia per poder ensenyar la carrega prevista mentre es munta la
+     sessio, encara que no hi hagi cobertura.
+
+     id      no es toca MAI un cop s'ha fet servir. Si un exercici es
+             retira, es posa actiu = no; no es reaprofita l'id per a una
+             altra cosa o tots els registres vells menteixen.
+     pes     la carrega per minut.
+     bonus   quant se suma al pes si l'entrenador el marca competitiu.
+             0 vol dir que aquell exercici no pot ser-ho. */
+  exercicis: {
+    nom: 'Exercicis',
+    clau: 'id',
+    capcalera: ['id', 'bloc', 'nom', 'pes', 'bonus', 'actiu'],
+    text: ['id', 'bloc', 'actiu']
+  },
+
+  /* Els exercicis de cada sessio: una fila per exercici.
+     Es guarden els INGREDIENTS (quin exercici, quants minuts, si era
+     competitiu) i tambe la carrega que en va sortir. El dia que s'ajustin
+     els pesos, amb els ingredients es pot recalcular tot el passat; si
+     nomes hi hagues la carrega, les setmanes d'abans i les de despres no
+     es podrien comparar mai mes. */
+  sessio_exercicis: {
+    nom: 'Exercicis sessió',
+    clau: 'id',
+    capcalera: ['id', 'id_sessio', 'data', 'equip', 'exercici', 'minuts',
+                'competitiu', 'carrega'],
+    text: ['id', 'id_sessio', 'data', 'exercici', 'competitiu']
   },
   // Una fila per jugadora i partit: els minuts que ha jugat.
   minuts: {
@@ -128,7 +170,26 @@ var CONFIG_INICIAL = [
   ['minuts_defecte', '90'],
   // Tipus d'entrenament i els minuts que val cadascun, tal com es compten
   // al club. Es toca aqui, no al codi.
-  ['tipus_sessio', 'Pista:75, Físic + pista:120, Doble sessió:120, Físic + pista + tècnic:160']
+  ['tipus_sessio', 'Pista:75, Físic + pista:120, Doble sessió:120, Físic + pista + tècnic:160'],
+
+  /* El pes mitja que es considera una sessio de 10 sobre 10. Serveix NOMES
+     per poder posar de costat el que planteja l'entrenador (pes x minuts,
+     en unitats d'aquest full) i el que contesten les jugadores (duresa de
+     0 a 10). No toca cap carrega ni cap ratio: nomes la comparacio.
+     14 vol dir "una sessio sencera de 3x3 o 4x4 continuat seria un 10".
+     Es l'unic numero d'aqui que no surt del cataleg, i es revisa a ma quan
+     hi hagi unes quantes setmanes de sessions confirmades. */
+  ['pes_de_10', '14'],
+
+  /* On van els correus de les alertes. Si una adreca es buida, no s'hi
+     envia res i la resta funciona igual: aixi es pot comencar amb la del
+     director esportiu i afegir la del coordinador mes endavant sense
+     tocar codi ni publicar res. */
+  ['mail_dt', ''],
+  ['mail_coordinador', ''],
+
+  // Minuts que es posen en afegir un exercici a una sessio.
+  ['minuts_exercici', '10']
 ];
 
 var DIES_CODI = ['dg', 'dl', 'dm', 'dc', 'dj', 'dv', 'ds'];   // getUTCDay(): 0=diumenge
@@ -206,6 +267,230 @@ function setup() {
          registre d'execucions hi es igualment. */
     }
   }
+}
+
+
+/* ------------------------------------------------------------------ *
+ *  El cataleg d'exercicis                                             *
+ * ------------------------------------------------------------------ */
+
+/* Els 37 exercicis del director esportiu. Nomes serveix per no haver-los
+   d'escriure a ma la primera vegada: omple la pestanya Exercicis si esta
+   buida i, si ja te files, NO toca res i avisa. A partir d'aqui mana el
+   full, no aquesta llista.
+
+   El bonus es el que se suma al pes quan l'exercici es marca competitiu.
+   El full del DT ho deia amb un "si" (que volia dir 2) o amb un 3 o un 4;
+   aqui va sempre com a numero, i 0 vol dir que no pot ser competitiu. */
+var CATALEG_INICIAL = [
+  // id,     bloc,                            nom,                   pes, bonus
+  ['esc1', 'Escalfament',                    'Fora pista',             1, 0],
+  ['esc2', 'Escalfament',                    'Joc a pista',            3, 0],
+  ['esc3', 'Escalfament',                    'Tec-tac bàsic',          4, 0],
+  ['tir1', 'Tir',                            'Volum estàtic',          2, 0],
+  ['tir2', 'Tir',                            'Volum en moviment',      3, 0],
+  ['tir3', 'Tir',                            'Tir competitiu',         5, 0],
+  ['tio1', 'Tècnica individual · atac',      '1 esforç',               5, 2],
+  ['tio2', 'Tècnica individual · atac',      '2-3 esforços',           6, 2],
+  ['tio3', 'Tècnica individual · atac',      'Continuat',              9, 2],
+  ['tid1', 'Tècnica individual · defensa',   '1 esforç',               6, 2],
+  ['tid2', 'Tècnica individual · defensa',   '2-3 esforços',           8, 2],
+  ['tid3', 'Tècnica individual · defensa',   'Continuat',             10, 2],
+  ['u1',   '1x1',                            'Mitja pista',            7, 2],
+  ['u2',   '1x1',                            'Pista completa',         9, 2],
+  ['u3',   '1x1',                            'Més de 2 esforços',     14, 2],
+  ['d1',   '2x2',                            'Mitja pista',           10, 2],
+  ['d2',   '2x2',                            'Pistes reduïdes',       11, 2],
+  ['d3',   '2x2',                            '2x0 + oposició',        12, 2],
+  ['d4',   '2x2',                            'Continuat',             14, 2],
+  ['t1',   '3x3',                            'Mitja pista',           11, 2],
+  ['t2',   '3x3',                            'Pistes reduïdes',       12, 2],
+  ['t3',   '3x3',                            '3x0 + oposició',        13, 2],
+  ['t4',   '3x3',                            'Continuat',             15, 2],
+  ['q1',   '4x4',                            'Mitja pista',           12, 3],
+  ['q2',   '4x4',                            'Pistes reduïdes',       14, 3],
+  ['q3',   '4x4',                            '4x0 + oposició',        15, 3],
+  ['q4',   '4x4',                            'Continuat',             17, 3],
+  ['c1',   '5x5',                            'Mitja pista',           12, 4],
+  ['c2',   '5x5',                            'Pistes reduïdes',       15, 4],
+  ['c3',   '5x5',                            '5x0 + oposició',        16, 4],
+  ['c4',   '5x5',                            'Continuat',             20, 4],
+  ['s11',  'Superioritats +1',               'Mitja pista',           10, 3],
+  ['s12',  'Superioritats +1',               'Pistes reduïdes',       12, 3],
+  ['s13',  'Superioritats +1',               'Continuat',             15, 3],
+  ['s21',  'Superioritats +2',               'Mitja pista',            9, 3],
+  ['s22',  'Superioritats +2',               'Pistes reduïdes',       11, 3],
+  ['s23',  'Superioritats +2',               'Continuat',             14, 3]
+];
+
+
+/** S'executa un sol cop, despres de setup(). Si la pestanya ja te
+ *  exercicis no toca res: el full mana. */
+function omplirCataleg() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(FULLS.exercicis.nom);
+  if (!sh) {
+    Logger.log('No hi ha la pestanya "' + FULLS.exercicis.nom + '". Executa setup() primer.');
+    return;
+  }
+
+  var caps = capcalera_(sh);
+  if (sh.getLastRow() > 1) {
+    Logger.log('La pestanya "' + FULLS.exercicis.nom + '" ja te ' + (sh.getLastRow() - 1) +
+               ' exercicis. No s\'hi toca res. Si els vols tornar a generar, ' +
+               'buida-la a ma primer.');
+    return;
+  }
+
+  // Per nom de columna i no per posicio: si algun dia se n'afegeix una al
+  // mig, aixo segueix escrivint on toca.
+  var files = CATALEG_INICIAL.map(function (e) {
+    var fila = [];
+    caps.forEach(function (c) {
+      if (c === 'id') fila.push(e[0]);
+      else if (c === 'bloc') fila.push(e[1]);
+      else if (c === 'nom') fila.push(e[2]);
+      else if (c === 'pes') fila.push(e[3]);
+      else if (c === 'bonus') fila.push(e[4]);
+      else if (c === 'actiu') fila.push('si');
+      else fila.push('');
+    });
+    return fila;
+  });
+
+  sh.getRange(2, 1, files.length, caps.length).setValues(files);
+  Logger.log('Escrits ' + files.length + ' exercicis a "' + FULLS.exercicis.nom + '".');
+}
+
+
+/** Els exercicis que valen, llegits del full. Clau: l'id. */
+function cataleg_() {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(FULLS.exercicis.nom);
+  if (!sh || sh.getLastRow() < 2) return {};
+  var caps = capcalera_(sh);
+  var files = sh.getRange(2, 1, sh.getLastRow() - 1, caps.length).getValues();
+  var out = {};
+  files.forEach(function (f) {
+    var o = {};
+    caps.forEach(function (c, i) { o[c] = f[i]; });
+    var id = text_(o.id);
+    if (!id) return;
+    if (siNo_(o.actiu) === 'no') return;          // retirat: no es pot triar
+    out[id] = {
+      id: id,
+      bloc: text_(o.bloc),
+      nom: text_(o.nom),
+      pes: num_(o.pes) || 0,
+      bonus: num_(o.bonus) || 0
+    };
+  });
+  return out;
+}
+
+
+/* ------------------------------------------------------------------ *
+ *  Comprovacio del muntatge                                            *
+ * ------------------------------------------------------------------ */
+
+/* Nomes llegeix: no escriu res enlloc. Diu si setup() i omplirCataleg()
+   han deixat el full com cal. No ensenya cap pin ni cap codi de jugadora:
+   dels entrenadors de prova en diu el nom, que es el que cal saber. */
+function provaMuntatge() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var out = [];
+  var problemes = 0;
+
+  function diu(ok, text) {
+    out.push((ok ? 'BE   ' : 'MAL  ') + text);
+    if (!ok) problemes++;
+  }
+
+  // ---- les pestanyes ----
+  ['exercicis', 'sessio_exercicis', 'sessions', 'usuaris', 'config'].forEach(function (k) {
+    var nom = FULLS[k].nom;
+    var sh = ss.getSheetByName(nom);
+    diu(!!sh, 'pestanya "' + nom + '"' + (sh ? '' : ' NO HI ES: executa setup()'));
+    if (!sh) return;
+    var caps = capcalera_(sh);
+    var falten = FULLS[k].capcalera.filter(function (c) { return caps.indexOf(c) === -1; });
+    diu(falten.length === 0,
+        '  columnes de "' + nom + '"' + (falten.length ? ': FALTEN ' + falten.join(', ') : ' hi son totes'));
+  });
+
+  // ---- el cataleg ----
+  var shEx = ss.getSheetByName(FULLS.exercicis.nom);
+  if (shEx) {
+    var cat = cataleg_();
+    var ids = Object.keys(cat);
+    diu(ids.length > 0, '  exercicis actius: ' + ids.length);
+    if (ids.length) {
+      var blocs = {}, pesMax = 0, senseP = [], ambBonus = 0;
+      ids.forEach(function (id) {
+        var e = cat[id];
+        blocs[e.bloc] = (blocs[e.bloc] || 0) + 1;
+        if (e.pes + e.bonus > pesMax) pesMax = e.pes + e.bonus;
+        if (!e.pes) senseP.push(id);
+        if (e.bonus) ambBonus++;
+      });
+      diu(senseP.length === 0,
+          '  pes a tots' + (senseP.length ? ': SENSE PES ' + senseP.join(', ') : ''));
+      diu(true, '  blocs: ' + Object.keys(blocs).length +
+                ' (' + Object.keys(blocs).join(' / ') + ')');
+      diu(true, '  poden ser competitius: ' + ambBonus + ' de ' + ids.length);
+      diu(pesMax > 0, '  pes maxim amb bonus: ' + pesMax);
+      // Files del full que el cataleg descarta (id buit o actiu = no)
+      var totals = shEx.getLastRow() - 1;
+      if (totals > ids.length) {
+        diu(true, '  ' + (totals - ids.length) + ' fila/es inactiva/es o sense id (correcte si les has retirat tu)');
+      }
+    }
+  }
+
+  // ---- el config ----
+  var conf = configuracio_();
+  var p10 = num_(conf.pes_de_10);
+  diu(p10 > 0, 'pes_de_10 = ' + (p10 === '' ? 'BUIT' : p10));
+  diu(!!text_(conf.mail_dt), 'mail_dt = ' + (text_(conf.mail_dt) || 'BUIT: hi falta el correu del director esportiu'));
+  diu(true, 'mail_coordinador = ' + (text_(conf.mail_coordinador) || 'buit (de moment, correcte)'));
+  diu(num_(conf.minuts_exercici) > 0, 'minuts_exercici = ' + conf.minuts_exercici);
+
+  // ---- qui esta a la prova ----
+  var shU = ss.getSheetByName(FULLS.usuaris.nom);
+  if (shU && shU.getLastRow() > 1) {
+    var capsU = capcalera_(shU);
+    var iProva = capsU.indexOf('prova'), iNom = capsU.indexOf('nom'), iEq = capsU.indexOf('equips');
+    var filesU = shU.getRange(2, 1, shU.getLastRow() - 1, capsU.length).getValues();
+    var provadors = [];
+    filesU.forEach(function (f) {
+      if (iProva >= 0 && siNo_(f[iProva]) === 'si') {
+        provadors.push(text_(f[iNom]) + ' (' + (text_(f[iEq]) || 'sense equip') + ')');
+      }
+    });
+    diu(true, 'entrenadors a la prova: ' +
+              (provadors.length ? provadors.join(' | ') : 'cap encara'));
+  }
+
+  // ---- el comptador de sessions ----
+  var shS = ss.getSheetByName(FULLS.sessions.nom);
+  if (shS) diu(true, 'sessions guardades: ' + Math.max(0, shS.getLastRow() - 1));
+  var shSE = ss.getSheetByName(FULLS.sessio_exercicis.nom);
+  if (shSE) diu(true, 'files a "Exercicis sessio": ' + Math.max(0, shSE.getLastRow() - 1));
+
+  out.push('');
+  out.push(problemes ? '>>> ' + problemes + ' cosa/es per mirar' : '>>> TOT BE');
+  Logger.log(out.join('
+'));
+}
+
+
+/** La carrega d'un exercici d'una sessio: (pes + bonus si es competitiu) x minuts.
+ *  Es calcula AQUI, amb els pesos del full, i no amb la copia que porta
+ *  l'app: si algun dia divergeixen, mana el full. */
+function carregaExercici_(cat, idExercici, minuts, competitiu) {
+  var e = cat[text_(idExercici)];
+  if (!e) return null;
+  var pes = e.pes + (siNo_(competitiu) === 'si' ? e.bonus : 0);
+  return pes * (num_(minuts) || 0);
 }
 
 /**
