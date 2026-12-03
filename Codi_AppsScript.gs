@@ -1869,6 +1869,27 @@ function provaEntrenament() {
           'i actualitza la carrega igualment: ' + ara[capsS.indexOf('carrega')]);
     }
 
+    /* ---- el panell ha de portar la sessio a dins ----
+       L'1 de gener de 2020 era dimecres, o sigui que el dilluns d'aquella
+       setmana es el 30 de desembre de 2019. */
+    var pan = JSON.parse(getPanell_('', '2019-12-30', jo).getContent());
+    diu(pan.ok === true, 'getPanell_ ha anat be' + (pan.ok ? '' : ': ' + pan.error));
+    if (pan.ok) {
+      var ent = pan.data.entrenaments;
+      diu(!!ent, 'el panell porta els entrenaments');
+      diu(!!(ent && ent[DATA]), 'hi es el dia ' + DATA);
+      if (ent && ent[DATA]) {
+        diu(ent[DATA].estat === 'fet', '  estat al panell: ' + ent[DATA].estat);
+        diu(ent[DATA].carrega === sense.pes * 25,
+            '  carrega al panell: ' + ent[DATA].carrega);
+      }
+      // I a qui no esta a la prova, no li ha d'arribar.
+      var pan2 = JSON.parse(getPanell_('', '2019-12-30',
+        { nom: 'Sense prova', rol: 'entrenador', equips: [equip], prova: false }).getContent());
+      diu(pan2.ok && pan2.data.entrenaments === null,
+          'a qui no esta a la prova no li arriben');
+    }
+
   } catch (err) {
     diu(false, 'ha petat: ' + (err && err.message ? err.message : err));
   }
@@ -2126,9 +2147,44 @@ function getPanell_(equip, dilluns, usuari) {
         rebuts: rebuts,
         percentatge: esperats ? Math.round((rebuts / esperats) * 100) : null,
         sense_resposta: sensResposta
-      }
+      },
+      /* Els entrenaments muntats d'aquesta setmana, nomes per a qui esta
+         provant les novetats. Van DINS d'aquesta resposta i no en una
+         crida a part: la del panell ja triga entre 10 i 17 segons, i
+         demanar-ho per separat es notaria. Son un parell de KB.
+         Aqui no hi van els exercicis de cada sessio: aixo nomes cal quan
+         s'obre el planificador, i aleshores ja es demana alla. */
+      entrenaments: (usuari && usuari.prova)
+        ? entrenamentsDeLaSetmana_(permesos, dies[0], dies[6])
+        : null
     }
   });
+}
+
+
+/** Les sessions muntades entre dues dates, per dia. Nomes les que tenen
+ *  estat: les files velles de la pantalla de sempre no son sessions amb
+ *  exercicis i no han de sortir com a dies "amb pla" buits.
+ *  equips null vol dir "tots" (el director). */
+function entrenamentsDeLaSetmana_(equips, desDe, finsA) {
+  var out = {};
+  try {
+    files_('sessions').forEach(function (f) {
+      if (text_(f.tipus) !== 'entrenament') return;
+      var estat = text_(f.estat).toLowerCase();
+      if (estat !== 'previst' && estat !== 'fet') return;
+      var equip = text_(f.equip);
+      if (equips && equips.indexOf(equip) === -1) return;
+      var d = dataISO_(f.data);
+      if (d < desDe || d > finsA) return;
+      out[d] = {
+        id: text_(f.id), equip: equip, estat: estat,
+        minuts: num_(f.minuts_total) || 0,
+        carrega: num_(f.carrega) || 0
+      };
+    });
+  } catch (err) { /* encara sense pestanya */ }
+  return out;
 }
 
 /** Serie historica d'una jugadora. Nomes amb pin_staff. */
