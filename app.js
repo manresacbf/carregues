@@ -72,7 +72,7 @@ const DIES_CURT = ['dl', 'dm', 'dc', 'dj', 'dv', 'ds', 'dg'];
 /* La versio que s'esta executant. Ha de coincidir amb VERSIO del
    service-worker.js: es l'unica manera de saber, des del telefon, si l'app
    ja s'ha refrescat. */
-const VERSIO_APP = 'v46';
+const VERSIO_APP = 'v47';
 
 const CLAUS = {
   sessio: 'carregues.sessio',
@@ -2474,6 +2474,66 @@ function pintaAlertaCos(f) {
   $('#envia-alerta').addEventListener('click', () => enviaAlerta(f));
 }
 
+/* Un cop enviada. Aqui hi ha el boto de WhatsApp, i hi es per un motiu:
+   el correu garanteix que l'avis ha sortit, pero arriba a un lloc on ningu
+   mira un dissabte al vespre. El WhatsApp el llegeix avui i el DT pot
+   contestar alla mateix.
+
+   Es OPCIONAL a proposit: l'app no pot saber si s'ha premut el boto
+   d'enviar del WhatsApp, aixi que no es pot fiar d'aixo per dir que algu
+   ha estat avisat. Qui ho garanteix es el correu, que ja ha sortit. */
+function pintaAlertaFeta(d) {
+  // (A la demo hi havia una variable 'vista'; aquí la pantalla la mana
+  //  l'adreça, que ja és #/alerta/<id> i no cal tocar-la.)
+  $('#titol').textContent = 'Fet';
+  $('#enrere').classList.add('amagat');
+
+  /* Al WhatsApp hi va el nom i que s'ha demanat, i prou. El detall dels
+     senyals ja es al correu i al full; repetir-lo en un xat personal es
+     escampar-lo a un lloc menys controlat a canvi de res. */
+  const text = d.nom + (d.equip ? ' (' + d.equip + ')' : '') + ' · ' + d.fet +
+               '. El detall, al correu.';
+  const enllac = d.tel_dt
+    ? 'https://wa.me/' + encodeURIComponent(d.tel_dt) + '?text=' + encodeURIComponent(text)
+    : '';
+
+  const malCorreu = String(d.correu).indexOf('NO') === 0;
+
+  $('#contingut').innerHTML =
+    '<div class="panell-nou">' +
+    '<div class="card" style="text-align:center">' +
+      '<p style="font-size:30px; margin:4px 0 6px; color:var(--ok)">&#10003;</p>' +
+      '<p style="margin:0 0 4px; font-weight:700; font-size:18px">' + esc(d.fet) + '</p>' +
+      '<p class="meta" style="margin:0">' + esc(d.nom) +
+        (d.equip ? ' · ' + esc(d.equip) : '') + '</p>' +
+    '</div>' +
+
+    (malCorreu
+      ? '<div class="avis-setm" style="margin-bottom:14px">La decisi&oacute; ha quedat ' +
+        'desada, per&ograve; <b>el correu no ha sortit</b> (' + esc(d.correu) + '). ' +
+        'Avisa&rsquo;l tu, que ell encara no ho sap.</div>'
+      : '<p class="meta" style="margin:0 0 14px; text-align:center">' +
+        esc(String(d.correu).charAt(0).toUpperCase() + String(d.correu).slice(1)) +
+        ' al director esportiu.</p>') +
+
+    (enllac
+      ? '<button type="button" class="btn' + (malCorreu ? '' : ' secundari') +
+          '" id="al-whatsapp">Avisar-lo tamb&eacute; per WhatsApp</button>' +
+        '<p class="meta" style="text-align:center; margin:9px 0 14px">S&rsquo;obre el xat amb ' +
+          'el missatge escrit. L&rsquo;has d&rsquo;enviar tu.</p>'
+      : '') +
+
+    '<button type="button" class="btn secundari" id="al-panell">Tornar al panell</button>' +
+    '</div>';
+
+  if ($('#al-whatsapp')) {
+    $('#al-whatsapp').addEventListener('click', () => window.open(enllac, '_blank'));
+  }
+  $('#al-panell').addEventListener('click', () => ves('#/panell'));
+  window.scrollTo(0, 0);
+}
+
+
 async function enviaAlerta(f) {
   if (!opcioAlerta || enviantAlerta) return;
   enviantAlerta = true;
@@ -2508,7 +2568,7 @@ async function enviaAlerta(f) {
     avisa(String(res.data.correu).indexOf('NO') === 0
       ? 'Desat, però el correu ' + res.data.correu
       : 'Fet · ' + res.data.fet);
-    ves('#/panell');
+    pintaAlertaFeta(res.data);
   } catch (e) {
     enviantAlerta = false;
     pintaAlertaCos(f);

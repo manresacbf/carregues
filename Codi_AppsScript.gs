@@ -219,6 +219,13 @@ var CONFIG_INICIAL = [
      comptes de a la bustia personal de qui te l'script. */
   ['mail_respondre_a', 'dt@manresacbf.com'],
 
+  /* El telefon del director esportiu, per poder-li obrir un WhatsApp amb
+     l'avis ja escrit. Amb prefix de pais i sense cap espai ni el signe +:
+     per exemple 34600112233. Si es deixa buit, el boto no surt.
+     NOMES es un numero, d'un adult que ho autoritza: no te res a veure amb
+     posar al full els telefons de les jugadores, que es una altra decisio. */
+  ['tel_dt', ''],
+
   // Minuts que es posen en afegir un exercici a una sessio.
   ['minuts_exercici', '10']
 ];
@@ -2023,6 +2030,7 @@ function desaAlerta_(p, usuari) {
     return json_({ ok: false, error: "Aquesta jugadora no es del teu equip." });
   }
 
+  var conf = configuracio_();
   var nota = text_(p.nota);
   if (nota.length > 500) nota = nota.slice(0, 500);
 
@@ -2051,7 +2059,11 @@ function desaAlerta_(p, usuari) {
   return json_({ ok: true, data: {
     id: fila.id, data: fila.data, opcio: opcio,
     fet: OPCIONS_ALERTA[opcio].fet, qui: fila.qui,
-    correu: avis
+    nom: fila.nom_jugadora, equip: llista_(fila.equip).join(', '),
+    correu: avis,
+    /* Nomes si aquesta opcio avisa algu: si l'entrenador s'ho queda ell,
+       no hi ha res a dir-li a ningu. */
+    tel_dt: (OPCIONS_ALERTA[opcio].correu === 'cap') ? '' : text_(conf.tel_dt)
   }});
 }
 
