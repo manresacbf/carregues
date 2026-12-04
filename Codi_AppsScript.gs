@@ -2227,6 +2227,11 @@ function desaAlerta_(p, usuari) {
     id: fila.id, data: fila.data, opcio: opcio,
     fet: OPCIONS_ALERTA[opcio].fet, qui: fila.qui,
     nom: fila.nom_jugadora, equip: llista_(fila.equip).join(', '),
+    /* Que li passa i la nota de l'entrenador, per poder dir pel WhatsApp
+       el mateix que diu el correu. Un avis que nomes diu el nom i
+       "demanada la fisio" obliga el DT a obrir el correu per saber de que
+       li parlen, i si no el te a ma no fa res fins l'endema. */
+    senyals: fila.senyals, nota: fila.nota,
     correu: avis,
     /* Nomes si aquesta opcio avisa algu: si l'entrenador s'ho queda ell,
        no hi ha res a dir-li a ningu. */

@@ -72,7 +72,7 @@ const DIES_CURT = ['dl', 'dm', 'dc', 'dj', 'dv', 'ds', 'dg'];
 /* La versio que s'esta executant. Ha de coincidir amb VERSIO del
    service-worker.js: es l'unica manera de saber, des del telefon, si l'app
    ja s'ha refrescat. */
-const VERSIO_APP = 'v52';
+const VERSIO_APP = 'v53';
 
 const CLAUS = {
   sessio: 'carregues.sessio',
@@ -485,6 +485,7 @@ function surtDeTot() {
   meus = [];
   panell = null;
   equipPanell = '';
+  equipPla = '';
   resum = null;
   equipResum = '';
   guardaMeus();
@@ -1641,8 +1642,8 @@ function quiNecessitaUllada(visibles, diesEsperats) {
   ordre.forEach((f) => {
     const g = gest[f.id];
     if (!g) return;
-    f.marca = 'En marxa';
-    f.enMarxa = true;
+    f.marca = 'Gestionada';
+    f.gestionada = true;
     f.nota = g.fet + ' per ' + g.qui + ' \u00b7 ' +
       (g.dies === 0 ? 'avui' : 'fa ' + g.dies + (g.dies === 1 ? ' dia' : ' dies')) +
       (g.nota ? ' \u00b7 ' + g.nota : '');
@@ -1650,7 +1651,7 @@ function quiNecessitaUllada(visibles, diesEsperats) {
 
   const rang = { roja: 0, taronja: 1, calma: 2 };
   ordre.sort((a, b) =>
-    (rang[a.nivell] * 2 + (a.enMarxa ? 1 : 0)) - (rang[b.nivell] * 2 + (b.enMarxa ? 1 : 0)));
+    (rang[a.nivell] * 2 + (a.gestionada ? 1 : 0)) - (rang[b.nivell] * 2 + (b.gestionada ? 1 : 0)));
   return { fitxes: ordre, sense: senseResposta };
 }
 
@@ -1672,9 +1673,17 @@ function blocAvuiPanell() {
   const capcalera = '<div class="qd">' + esc(diaCurt(avui)) + ' ' + esc(formatDia(avui)) + '</div>';
 
   if (ent && ent.estat === 'fet') {
+    /* Si ja han contestat, aqui mateix: es l'esquer que fa entrar al dia
+       a veure la comparacio sencera. L'equip es el de la sessio, no el
+       filtre del panell. */
+    const cmp = comparaDia(avui, ent.equip || '');
     return '<div class="avui fet">' + capcalera +
       '<div class="que">Sessi&oacute; confirmada</div>' +
-      '<div class="det">' + ent.minuts + ' min &middot; c&agrave;rrega ' + ent.carrega + '</div>' +
+      '<div class="det">' + ent.minuts + ' min &middot; c&agrave;rrega ' + ent.carrega +
+        (cmp && cmp.n
+          ? ' &middot; han dit <b>' + coma(cmp.mitjana.toFixed(1)) + '</b> de duresa (' +
+            cmp.n + ' de ' + cmp.esperades + ')'
+          : '') + '</div>' +
       '<button type="button" class="despres" id="avui-planificar">' +
         'Planificar la setmana &rarr;</button>' +
     '</div>';
@@ -2063,6 +2072,7 @@ BLOCS_EX.forEach((b) => b.items.forEach((it) => {
 }));
 
 let setmanaPlan = null;      // el que ha tornat getEntrenaments
+let equipPla = '';           // de quin equip es la sessio que es munta
 let diaPlan = 0;             // quin dia s'esta mirant (0 = dilluns)
 let blocObertPlan = '';      // quin bloc d'exercicis es queda obert
 let desantPla = false;
@@ -2092,9 +2102,227 @@ function totalsEx(tasques) {
   return { min: min, car: car, duresa: min ? Math.min(10, (car / min) / p10 * 10) : 0 };
 }
 
-/** L'equip del qui mira. Cada entrenador en te un; el director, el filtrat. */
+/* ── El que han dit elles d'una sessio ────────────────────────────────
+
+   La duresa prevista i la que contesten elles son la MATEIXA escala de 0
+   a 10 a posta (vegeu totalsEx), i per aixo es poden posar una al costat
+   de l'altra. El que NO es igual de solid son les dues bandes:
+
+     - El que diuen elles surt de les seves respostes i no depen de res
+       que haguem decidit nosaltres.
+     - El previst passa per pes_de_10, que es un numero escrit a ma al
+       Config i que encara s'ha d'anar ajustant.
+
+   Per aixo la pantalla ensenya les dues coses, pero per parlar de
+   jugadores concretes nomes es refia de la primera: la diferencia entre
+   una jugadora i les seves companyes del MATEIX entrenament no depen de
+   pes_de_10 per res. */
+
+/** La duresa d'aquesta sessio, no la del dia sencer.
+    Qui dobla pot haver entrenat dos cops el mateix dia, un amb cada
+    equip, i al panell la cel.la les porta sumades: per comparar-la amb
+    UNA sessio cal nomes la seva. Si nomes ha contestat per l'altre
+    equip, aqui no hi compta -- aquella duresa no es d'aquest
+    entrenament. */
+function duresaDeLaSessio(c, equip) {
+  const ses = (c.sessions || []).filter((s) =>
+    s.duresa !== null && s.duresa !== '' && s.duresa !== undefined);
+  if (ses.length) {
+    /* Primer la que porta aquest equip escrit; si no n'hi ha cap, la que
+       el porta en blanc, que son les d'un sol equip d'abans que es
+       demanes de quin equip era la sessio. */
+    const meva = ses.filter((s) => s.equip === equip)[0] ||
+                 ses.filter((s) => !s.equip)[0];
+    return meva ? Number(meva.duresa) : null;
+  }
+  if (!c.te_despres || c.duresa === null || c.duresa === '' ||
+      c.duresa === undefined) return null;
+  return Number(c.duresa);
+}
+
+/** Qui ha contestat aquella sessio, quina duresa ha dit cadascuna i
+    quant s'ha separat de les seves companyes. */
+function comparaDia(data, equip) {
+  if (!panell) return null;
+  const i = (panell.dies || []).indexOf(data);
+  if (i === -1) return null;
+
+  const seves = (panell.jugadores || []).filter((j) =>
+    !equip || (j.equips || []).indexOf(equip) !== -1);
+  if (!seves.length) return null;
+
+  let esperades = 0, baixes = 0;
+  const dites = [];
+  seves.forEach((j) => {
+    const c = (j.dies || [])[i];
+    if (!c) return;
+    // De baixa no es "no ha contestat": no se li demanava res.
+    if (c.baixa) { baixes++; return; }
+    esperades++;
+    const dur = duresaDeLaSessio(c, equip);
+    if (dur === null) return;
+    dites.push({ nom: j.nom, dorsal: j.dorsal, duresa: dur, fatiga: c.fatiga });
+  });
+
+  if (!dites.length) {
+    return { esperades: esperades, baixes: baixes, n: 0, mitjana: null, llista: [] };
+  }
+  const mitjana = dites.reduce((s, x) => s + x.duresa, 0) / dites.length;
+  const llista = dites.map((x) => { x.dif = x.duresa - mitjana; return x; })
+    .sort((a, b) => b.dif - a.dif);
+  return { esperades: esperades, baixes: baixes, n: dites.length,
+           mitjana: mitjana, llista: llista };
+}
+
+/* El cos de la targeta "Com ha anat de debo". Va a part de la targeta
+   perque un toc al +/- el pugui tornar a omplir sol: el previst canvia
+   amb els minuts, i el que han dit elles no. */
+function cosCompara(data, t, equip) {
+  const c = comparaDia(data, equip);
+  if (!c) return '';
+
+  if (!c.n) {
+    return '<p class="meta" style="margin:10px 0 0">Encara no ha contestat ning&uacute;' +
+      (c.esperades ? ' de les ' + c.esperades : '') + '. Elles ho fan en acabar, des del ' +
+      'seu m&ograve;bil: quan n&rsquo;hi hagi alguna, aqu&iacute; hi sortir&agrave; el que ' +
+      'han dit.' +
+      (c.baixes
+        ? ' (' + c.baixes + (c.baixes === 1 ? ' era de baixa' : ' eren de baixa') + ')'
+        : '') + '</p>';
+  }
+
+  const real = c.mitjana;
+  /* El previst nomes val si la sessio te una durada de debo: mateix
+     criteri que la targeta de dalt, i pel mateix motiu. */
+  const prev = t.min >= minimsPla() ? t.duresa : null;
+  const dif = prev === null ? null : real - prev;
+
+  const barres =
+    (prev === null ? ''
+      : '<div class="barra-fila"><span class="et">Previst</span>' +
+          '<span class="pista"><span class="ple" style="width:' +
+            Math.round(prev / 10 * 100) + '%; background:var(--text-dim)"></span></span>' +
+          '<span class="n">' + coma(prev.toFixed(1)) + '</span></div>') +
+    '<div class="barra-fila"><span class="et">Han dit</span>' +
+      '<span class="pista"><span class="ple" style="width:' +
+        Math.round(real / 10 * 100) + '%; background:rgb(var(--carrega-rgb))"></span></span>' +
+      '<span class="n">' + coma(real.toFixed(1)) + '</span></div>';
+
+  /* Un punt de marge abans de dir que s'ha desviat. Elles trien entre
+     cinc cares (2, 4, 6, 8 i 10): un pas sencer de la seva escala son 2
+     punts, i amb el previst encara per calibrar, cridar "desviat" per
+     mig punt seria cridar per soroll. */
+  const veredicte = dif === null
+    ? 'Posa-hi la sessi&oacute; sencera i aqu&iacute; hi sortir&agrave; tamb&eacute; el ' +
+      'previst, per poder-ho comparar.'
+    : (Math.abs(dif) < 1
+      ? 'Ha anat <b>com la tenies pensada</b>.'
+      : (dif > 0
+        ? 'Els ha costat <b>m&eacute;s del que estava previst</b>.'
+        : 'Els ha costat <b>menys del que estava previst</b>.'));
+
+  /* Qui s'ha separat de les seves companyes, i no del previst: aixo es
+     informacio de debo encara que pes_de_10 estigui per revisar. El
+     llindar es 1,5 pel mateix motiu d'abans -- per sota no hi ha ni un
+     pas de la seva escala. */
+  const fora = c.llista.filter((x) => Math.abs(x.dif) >= 1.5).slice(0, 6);
+  const jugs = fora.map((x) => {
+    const col = x.dif >= 2 ? 'var(--vermell)'
+      : (x.dif > 0 ? 'var(--avis)' : 'var(--text-dim)');
+    return '<div class="jug-fila">' +
+      '<span class="nom">' + (x.dorsal ? '<b>' + esc(String(x.dorsal)) + '</b> ' : '') +
+        esc(x.nom) + '</span>' +
+      '<span class="dif" style="color:' + col + '">' +
+        (x.dif > 0 ? '+' : '&minus;') + coma(Math.abs(x.dif).toFixed(1)) + '</span>' +
+      '<span class="per">Ha posat ' + coma(String(x.duresa)) +
+        ' &middot; l&rsquo;equip, ' + coma(real.toFixed(1)) +
+        (Number(x.fatiga) >= 4
+          ? ' &middot; hi arribava ' +
+            (Number(x.fatiga) >= 5 ? 'molt cansada' : 'bastant cansada')
+          : '') + '</span>' +
+    '</div>';
+  }).join('');
+
+  return '<div style="margin-top:12px">' + barres + '</div>' +
+    '<p class="meta" style="margin:4px 0 0">' + veredicte + '</p>' +
+    '<p class="meta" style="margin:6px 0 0">Han contestat <b>' + c.n + ' de ' +
+      c.esperades + '</b>' +
+      (c.baixes ? ' (' + c.baixes + ' de baixa, que no hi compten)' : '') + '.</p>' +
+
+    (prev === null ? ''
+      : '<div class="avis-setm" style="margin-top:11px">El <b>previst</b> encara ' +
+        'est&agrave; <b>a revisar</b>: per passar la teva c&agrave;rrega a aquesta escala ' +
+        'de 0 a 10 fem servir un n&uacute;mero del Config que s&rsquo;ha d&rsquo;anar ' +
+        'ajustant amb el que vagin dient elles. Mentre no hi hagi unes quantes setmanes, ' +
+        'mira&rsquo;t aquesta difer&egrave;ncia com una pregunta i no com una nota.</div>') +
+
+    (jugs
+      ? '<div class="nota-peu">' +
+          '<div class="eyebrow">A qui li ha costat m&eacute;s del que tocava</div>' +
+          '<div style="margin-top:11px">' + jugs + '</div>' +
+          '<p class="meta" style="margin:11px 0 0">Mateixa sessi&oacute; i mateixos minuts ' +
+            'per a totes: aquesta difer&egrave;ncia &eacute;s d&rsquo;elles i no de ' +
+            'l&rsquo;entrenament, i no dep&egrave;n del n&uacute;mero que hi ha a revisar. ' +
+            'No &eacute;s un diagn&ograve;stic, &eacute;s un motiu per preguntar-los-ho.</p>' +
+        '</div>'
+      : '<p class="nota-peu">Cap d&rsquo;elles s&rsquo;ha separat gaire de la resta: ' +
+        'totes ho han sentit de manera semblant.</p>');
+}
+
+/* El cos de la targeta "La sessio". Igual que l'altra, va a part perque
+   un toc al +/- el pugui tornar a omplir sense repintar res mes. */
+function cosSessio(t) {
+  return '<div class="duo">' +
+      '<div><div class="xifra">' + t.min + '</div><div class="et">minuts</div></div>' +
+      '<div><div class="xifra">' + mil(t.car) + '</div>' +
+        '<div class="et">c&agrave;rrega prevista</div></div>' +
+    '</div>' +
+    /* La duresa nomes surt quan la sessio ja te una durada de debo.
+       Es una MITJANA per minut, i mentre s'esta muntant no representa res:
+       amb dos exercicis forts de 10 minuts la mitjana es 18 i surt un 10
+       sobre 10, perque encara no hi ha ni l'escalfament ni la feina mes
+       fluixa que despres l'abaixaran. Una sessio sencera de 90 minuts,
+       per dura que sigui, es mou entre el 5 i el 9. Ensenyar el 10 a mig
+       muntar fa desconfiar del numero quan mes falta fa que s'hi confii. */
+    '<p class="meta" style="margin:10px 0 0">' + (!t.min
+      ? 'Afegeix-hi exercicis i aqu&iacute; hi sortir&agrave; la c&agrave;rrega prevista.'
+      : (t.min < minimsPla()
+        ? 'Amb ' + t.min + ' min encara no hi ha sessi&oacute;. La duresa surt a partir dels ' +
+          minimsPla() + ' min, que &eacute;s la sessi&oacute; m&eacute;s curta que elles poden ' +
+          'dir que han fet: abans, la mitjana nom&eacute;s t&eacute; la part que ja hi has posat.'
+        : 'Equival a una duresa de <b>' + coma(t.duresa.toFixed(1)) + ' sobre 10</b>, que ' +
+          '&eacute;s el que comparem amb el que diuen elles.')) + '</p>';
+}
+
+/* Un toc al +/- nomes canvia els minuts d'un exercici: val mes refer els
+   tres numeros que depenen d'aixo que repintar la pantalla sencera.
+   Repintar-la vol dir tornar a muntar els trenta-set exercicis de la
+   llista i els onze blocs, i mentre ho feia un segon toc rapid queia en
+   un boto que ja no existia i es perdia. Es justament el que feia que el
+   +/- "de vegades no funciones". */
+function refrescaMinuts(d, i) {
+  const t = totalsEx(d.exercicis);
+  const v = $('#contingut [data-valor-min="' + i + '"]');
+  if (v) v.innerHTML = d.exercicis[i].minuts + '<small>min</small>';
+  if ($('#cos-sessio')) $('#cos-sessio').innerHTML = cosSessio(t);
+  if ($('#cos-compara')) {
+    $('#cos-compara').innerHTML =
+      cosCompara((panell.dies || [])[diaPlan], t, equipDelPla());
+  }
+}
+
+/** De quin equip es el pla que s'esta muntant.
+    Primer el que hagi triat ell als xips del planificador, despres el
+    filtre del panell i, si no hi ha res de tot aixo, el primer de la
+    seva fila d'Usuaris.
+
+    Aquest ultim cas es el que abans era l'unic, i es el que feia que un
+    entrenador de dos equips (U16 i U17, posem) muntes l'entrenament del
+    U17 i quedes desat com a U16 sense que res li ho digues. Per aixo ara
+    els xips surten sempre que en porti mes d'un. */
 function equipDelPla() {
   const seus = elsMeusEquips();
+  if (equipPla && seus.indexOf(equipPla) !== -1) return equipPla;
   if (equipPanell && seus.indexOf(equipPanell) !== -1) return equipPanell;
   return seus[0] || '';
 }
@@ -2144,6 +2372,7 @@ async function pintaPlanificar() {
 
 function pintaSetmanaPla() {
   const dies = (panell && panell.dies) || [];
+  const seus = elsMeusEquips();
   const avui = avuiISO();
   const partits = diesDePartit();
   let total = 0, dur = { car: -1, i: -1 }, iPartit = -1;
@@ -2169,6 +2398,12 @@ function pintaSetmanaPla() {
       det = x.t.min + ' min' + (x.t.min >= minimsPla()
         ? ' &middot; duresa ' + coma(x.t.duresa.toFixed(1))
         : ' &middot; a mig muntar');
+      /* I que han dit elles, si ja ho han dit: es el que fa veure d'una
+         ullada quins dies ja tenen resposta i val la pena obrir. */
+      if (x.s.estat === 'fet' && x.data <= avui) {
+        const cmp = comparaDia(x.data, equipDelPla());
+        if (cmp && cmp.n) det += ' &middot; han dit ' + coma(cmp.mitjana.toFixed(1));
+      }
       car = mil(x.t.car) + '<small>prevista</small>';
     } else if (x.partit) {
       que = 'Partit';
@@ -2202,8 +2437,22 @@ function pintaSetmanaPla() {
 
   $('#contingut').innerHTML =
     '<div class="panell-nou">' +
-    '<p class="meta" style="margin:0 0 14px">' + esc(equipDelPla()) + ' &middot; setmana del ' +
+    '<p class="meta" style="margin:0 0 ' + (seus.length > 1 ? '9px' : '14px') + '">' +
+      esc(equipDelPla()) + ' &middot; setmana del ' +
       esc(formatDia(setmanaPlan.setmana)) + '</p>' +
+
+    /* Qui porta dos equips ha de poder dir de quin es la sessio. Sense
+       aixo s'agafava el primer equip de la seva fila d'Usuaris i prou:
+       un entrenador del U16 i el U17 muntava l'entrenament del U17 i
+       quedava desat com a U16, i despres la comparacio enfrontava la
+       seva sessio amb les respostes de les jugadores de l'altre equip. */
+    (seus.length > 1
+      ? '<div class="filtres-equip">' +
+          seus.map((e) => '<button type="button" class="chip" data-equip-pla="' + esc(e) +
+            '" aria-pressed="' + (equipDelPla() === e ? 'true' : 'false') + '">' +
+            esc(e) + '</button>').join('') +
+        '</div>'
+      : '') +
 
     '<div class="card"><div class="eyebrow">El que tens plantejat</div>' +
       '<div style="margin-top:10px">' + files + '</div>' +
@@ -2231,6 +2480,14 @@ function pintaSetmanaPla() {
     '<p class="meta" style="margin:14px 2px 0">Toca un dia per muntar-lo o canviar-lo. ' +
       'Mentre sigui un pla <b>no suma c&agrave;rrega a ning&uacute;</b>.</p>' +
     '</div>';
+
+  $$('#contingut [data-equip-pla]').forEach((b) => b.addEventListener('click', () => {
+    const e = b.getAttribute('data-equip-pla');
+    if (e === equipDelPla()) return;
+    equipPla = e;
+    // Tornar a demanar-ho: el pla de la setmana es d'un equip concret.
+    pintaPlanificar();
+  }));
 
   $$('#contingut [data-dia]').forEach((b) => b.addEventListener('click', () => {
     blocObertPlan = '';
@@ -2262,6 +2519,7 @@ function pintaDiaPla(id) {
 
 function pintaDiaPlaCos() {
   const data = (panell.dies || [])[diaPlan];
+  const seus = elsMeusEquips();
   const d = setmanaPlan.dies[data];
   const t = totalsEx(d.exercicis);
   const avui = avuiISO();
@@ -2271,13 +2529,18 @@ function pintaDiaPlaCos() {
   const tasques = (d.exercicis || []).map((x, i) => {
     const e = exerciciEx(x.exercici);
     if (!e) return '';
+    /* La creu va a dalt a la dreta, i no enganxada al +. Abans els quatre
+       botons anaven en fila (- valor + x) i un dit que apuntava al + treia
+       l'exercici sencer. Els minuts tenen fila propia per tenir l'amplada
+       de poder fer els botons prou grans per encertar-los. */
     return '<div class="tasca">' +
         '<span class="nom"><span class="bl">' + esc(e.blocNom) + '</span>' + esc(e.nom) + '</span>' +
+        '<button type="button" class="treu" data-treu="' + i +
+          '" aria-label="Treure aquest exercici">&#10005;</button>' +
         '<span class="mins">' +
           '<button type="button" class="pas" data-menys="' + i + '" aria-label="Menys minuts">&minus;</button>' +
-          '<span class="valor">' + x.minuts + '<small>min</small></span>' +
+          '<span class="valor" data-valor-min="' + i + '">' + x.minuts + '<small>min</small></span>' +
           '<button type="button" class="pas" data-mes="' + i + '" aria-label="M&eacute;s minuts">+</button>' +
-          '<button type="button" class="treu" data-treu="' + i + '" aria-label="Treure">&#10005;</button>' +
         '</span>' +
         '<span class="sota">' +
           (e.bonus
@@ -2312,8 +2575,18 @@ function pintaDiaPlaCos() {
 
   $('#contingut').innerHTML =
     '<div class="panell-nou">' +
-    '<p class="meta" style="margin:0 0 14px">' + esc(diaCurt(data)) + ' ' + esc(formatDia(data)) +
+    '<p class="meta" style="margin:0 0 ' + (seus.length > 1 ? '8px' : '14px') + '">' +
+      esc(diaCurt(data)) + ' ' + esc(formatDia(data)) +
       (data === avui ? ' &middot; avui' : '') + ' &middot; ' + esc(equipDelPla()) + '</p>' +
+
+    /* A qui porta dos equips se li diu ben clar de quin equip esta
+       muntant la sessio. En una linia grisa de dalt no es mira, i
+       equivocar-se vol dir que la carrega va a parar a l'altre equip. */
+    (seus.length > 1
+      ? '<div class="avis-setm" style="margin:0 0 14px">Est&agrave;s muntant la ' +
+        'sessi&oacute; del <b>' + esc(equipDelPla()) + '</b>. Si &eacute;s de l&rsquo;altre ' +
+        'equip, torna a la setmana i canvia-ho abans de desar.</div>'
+      : '') +
 
     (ultim
       ? '<button type="button" class="repeteix" id="repetir">' +
@@ -2336,27 +2609,20 @@ function pintaDiaPlaCos() {
     '</div>' +
 
     '<div class="card"><div class="eyebrow">La sessi&oacute;</div>' +
-      '<div class="duo" style="margin-top:10px">' +
-        '<div><div class="xifra">' + t.min + '</div><div class="et">minuts</div></div>' +
-        '<div><div class="xifra">' + mil(t.car) + '</div>' +
-          '<div class="et">c&agrave;rrega prevista</div></div>' +
-      '</div>' +
-      /* La duresa nomes surt quan la sessio ja te una durada de debo.
-         Es una MITJANA per minut, i mentre s'esta muntant no representa res:
-         amb dos exercicis forts de 10 minuts la mitjana es 18 i surt un 10
-         sobre 10, perque encara no hi ha ni l'escalfament ni la feina mes
-         fluixa que despres l'abaixaran. Una sessio sencera de 90 minuts,
-         per dura que sigui, es mou entre el 5 i el 9. Ensenyar el 10 a mig
-         muntar fa desconfiar del numero quan mes falta fa que s'hi confii. */
-      '<p class="meta" style="margin:10px 0 0">' + (!t.min
-        ? 'Afegeix-hi exercicis i aqu&iacute; hi sortir&agrave; la c&agrave;rrega prevista.'
-        : (t.min < minimsPla()
-          ? 'Amb ' + t.min + ' min encara no hi ha sessi&oacute;. La duresa surt a partir dels ' +
-            minimsPla() + ' min, que &eacute;s la sessi&oacute; m&eacute;s curta que elles poden dir ' +
-            'que han fet: abans, la mitjana nom&eacute;s t&eacute; la part que ja hi has posat.'
-          : 'Equival a una duresa de <b>' + coma(t.duresa.toFixed(1)) + ' sobre 10</b>, que &eacute;s ' +
-            'el que despr&eacute;s compararem amb el que diguin elles.')) + '</p>' +
+      '<div id="cos-sessio" style="margin-top:10px">' + cosSessio(t) + '</div>' +
     '</div>' +
+
+    /* Com ha anat de debo: el previst al costat del que han dit elles.
+       Nomes als dies passats i amb la sessio ja confirmada -- mentre
+       nomes es un pla no hi ha res que comparar, i el dia que es
+       confirma encara no ha contestat ningu, perque elles ho fan en
+       acabar l'entrenament des del seu mobil. Per aixo no surt en
+       confirmar sino quan es torna a obrir el dia. */
+    (passat && fet
+      ? '<div class="card"><div class="eyebrow">Com ha anat de deb&ograve;</div>' +
+          '<div id="cos-compara">' + cosCompara(data, t, equipDelPla()) + '</div>' +
+        '</div>'
+      : '') +
 
     /* Com ha anat. Nomes als dies que ja han passat: a un pla de dijous
        que ve no se li pot preguntar com ha anat.
@@ -2425,13 +2691,17 @@ function pintaDiaPlaCos() {
     enganxaUnicaTria('#objectiu-dia');
   }
 
+  /* Els minuts amunt i avall NO repinten la pantalla: nomes canvien el
+     numero i els resums que en depenen. Mireu refrescaMinuts(). */
   $$('#contingut [data-menys]').forEach((b) => b.addEventListener('click', () => {
     const i = Number(b.getAttribute('data-menys'));
-    d.exercicis[i].minuts = Math.max(1, d.exercicis[i].minuts - 1); refes();
+    d.exercicis[i].minuts = Math.max(1, d.exercicis[i].minuts - 1);
+    refrescaMinuts(d, i);
   }));
   $$('#contingut [data-mes]').forEach((b) => b.addEventListener('click', () => {
     const i = Number(b.getAttribute('data-mes'));
-    d.exercicis[i].minuts = Math.min(180, d.exercicis[i].minuts + 1); refes();
+    d.exercicis[i].minuts = Math.min(180, d.exercicis[i].minuts + 1);
+    refrescaMinuts(d, i);
   }));
   $$('#contingut [data-treu]').forEach((b) => b.addEventListener('click', () => {
     d.exercicis.splice(Number(b.getAttribute('data-treu')), 1); refes();
@@ -2666,11 +2936,19 @@ function pintaAlertaFeta(d) {
   $('#titol').textContent = 'Fet';
   $('#enrere').classList.add('amagat');
 
-  /* Al WhatsApp hi va el nom i que s'ha demanat, i prou. El detall dels
-     senyals ja es al correu i al full; repetir-lo en un xat personal es
-     escampar-lo a un lloc menys controlat a canvi de res. */
-  const text = d.nom + (d.equip ? ' (' + d.equip + ')' : '') + ' · ' + d.fet +
-               '. El detall, al correu.';
+  /* El mateix que diu el correu, i pel mateix ordre. Abans aqui nomes hi
+     anava el nom i que s'havia demanat, per no escampar el detall a un
+     xat; pero aixo obligava el DT a obrir el correu per saber de que li
+     parlen, i si no el te a ma no fa res fins l'endema. Qui ho rep es el
+     mateix en els dos casos, i el detall ES el motiu de l'avis: sense ell
+     el missatge no serveix de res. */
+  const text = [
+    d.nom + (d.equip ? ' (' + d.equip + ')' : ''),
+    d.fet,
+    d.senyals ? '\nQuè li passa:\n' + d.senyals : '',
+    d.nota ? '\nNota de ' + d.qui + ':\n' + d.nota : '',
+    '\nHo ha enviat ' + d.qui + '. També t\'ha arribat per correu.'
+  ].filter(Boolean).join('\n');
   const enllac = d.tel_dt
     ? 'https://wa.me/' + encodeURIComponent(d.tel_dt) + '?text=' + encodeURIComponent(text)
     : '';

@@ -572,27 +572,65 @@
   .panell-nou .avis-setm{border-left:3px solid var(--avis); background:var(--avis-fons);
              border-radius:0 10px 10px 0; padding:10px 12px; margin-top:11px; font-size:13.5px;}
   .panell-nou .avis-setm b{color:var(--avis);}
-  .panell-nou .tasca{display:grid; grid-template-columns:1fr auto; gap:4px 10px; background:var(--bg-alt);
-         border:1px solid var(--line); border-radius:11px; padding:10px 11px;
-         align-items:center; margin-bottom:8px;}
+  /* Dues files: a dalt el nom i la creu de treure'l, a baix els minuts i
+     el boto de competitiu. Abans els minuts anaven a la dreta del nom,
+     en una columna estreta on els botons no podien passar de 32 px -- i
+     32 px es per sota del que es pot encertar amb el dit amb l'app a la
+     ma a la pista. */
+  .panell-nou .tasca{display:grid; grid-template-columns:1fr auto; gap:9px 10px; background:var(--bg-alt);
+         border:1px solid var(--line); border-radius:11px; padding:11px 12px;
+         align-items:center; margin-bottom:9px;}
   .panell-nou .tasca .nom{grid-column:1/2; grid-row:1/2; font-weight:600; font-size:14.5px; min-width:0;}
   .panell-nou .tasca .nom .bl{display:block; font-weight:700; font-size:10.5px; letter-spacing:.09em;
                   text-transform:uppercase; color:var(--text-dim); margin-bottom:1px;}
-  .panell-nou .tasca .sota{grid-column:1/2; grid-row:2/3; color:var(--text-dim); font-size:12px;
-               font-variant-numeric:tabular-nums;}
+  .panell-nou .tasca .sota{grid-column:2/3; grid-row:2/3; justify-self:end; color:var(--text-dim);
+               font-size:12px; font-variant-numeric:tabular-nums;}
   .panell-nou .comp{background:transparent; border:1px solid var(--line); border-radius:999px;
-        color:var(--text-dim); font-family:inherit; font-size:12px; font-weight:600;
-        padding:4px 11px; min-height:30px; margin-top:3px;}
+        color:var(--text-dim); font-family:inherit; font-size:12.5px; font-weight:600;
+        padding:0 13px; min-height:40px; touch-action:manipulation;}
   .panell-nou .comp.si{background:var(--pink); border-color:var(--pink); color:#fff;}
-  .panell-nou .tasca .mins{grid-column:2/3; grid-row:1/3; display:flex; align-items:center; gap:2px;}
-  .panell-nou .pas{width:32px; height:32px; border-radius:9px; background:transparent;
-       border:1px solid var(--line); color:var(--text); font-size:17px; line-height:1;
-       display:grid; place-items:center;}
-  .panell-nou .valor{min-width:54px; text-align:center; font-weight:700; font-size:15px;
-         font-variant-numeric:tabular-nums;}
+  .panell-nou .tasca .mins{grid-column:1/2; grid-row:2/3; display:flex; align-items:center; gap:8px;}
+  /* touch-action:manipulation treu l'espera del doble toc per fer zoom:
+     sense aixo el mobil es guarda cada toc uns 300 ms per si de cas, i
+     tocant de pressa en perd. user-select, perque un doble toc rapid no
+     seleccioni el numero en comptes de sumar. */
+  .panell-nou .pas{width:52px; height:46px; border-radius:12px; background:transparent;
+       border:1px solid var(--line); color:var(--text); font-size:22px; line-height:1;
+       display:grid; place-items:center; touch-action:manipulation;
+       user-select:none; -webkit-user-select:none; -webkit-tap-highlight-color:transparent;}
+  .panell-nou .pas:active{background:var(--line);}
+  .panell-nou .valor{min-width:56px; text-align:center; font-weight:700; font-size:16px;
+         font-variant-numeric:tabular-nums; user-select:none; -webkit-user-select:none;}
   .panell-nou .valor small{display:block; font-size:10px; font-weight:500; color:var(--text-dim);}
-  .panell-nou .treu{background:transparent; border:0; color:var(--text-dim); font-size:18px;
-        padding:0 2px; line-height:1;}
+  /* La creu, a dalt a la dreta: lluny del + i del -, que es on abans
+     queia el dit quan volia sumar un minut. */
+  .panell-nou .treu{grid-column:2/3; grid-row:1/2; align-self:start;
+        background:transparent; border:0; color:var(--text-dim); font-size:17px;
+        width:38px; height:38px; display:grid; place-items:center; line-height:1;
+        touch-action:manipulation; -webkit-tap-highlight-color:transparent;}
+
+  /* ---------- La comparacio: previst / el que han dit elles ---------- */
+  .panell-nou .barra-fila{display:grid; grid-template-columns:66px 1fr 44px; gap:9px;
+              align-items:center; margin-bottom:10px;}
+  .panell-nou .barra-fila:last-child{margin-bottom:0;}
+  .panell-nou .barra-fila .et{color:var(--text-dim); font-size:12px;}
+  .panell-nou .pista{background:var(--bg); border:1px solid var(--line); border-radius:999px;
+        height:13px; overflow:hidden;}
+  /* display:block o l'alcada no s'aplica: un span es queda en linia i la
+     barra no es veu enlloc. */
+  .panell-nou .ple{display:block; height:100%; border-radius:999px;}
+  .panell-nou .barra-fila .n{text-align:right; font-weight:700; font-size:14px;
+                 font-variant-numeric:tabular-nums;}
+  .panell-nou .jug-fila{display:grid; grid-template-columns:1fr auto; gap:3px 10px;
+            align-items:center; padding-bottom:9px; border-bottom:1px solid var(--line);
+            margin-bottom:9px;}
+  .panell-nou .jug-fila:last-child{border-bottom:0; padding-bottom:0; margin-bottom:0;}
+  .panell-nou .jug-fila .nom{grid-column:1/2; grid-row:1/2; font-weight:600; font-size:14.5px;}
+  .panell-nou .jug-fila .per{grid-column:1/2; grid-row:2/3; color:var(--text-dim); font-size:12.5px;}
+  .panell-nou .jug-fila .dif{grid-column:2/3; grid-row:1/3; font-weight:800; font-size:16px;
+                 font-variant-numeric:tabular-nums; white-space:nowrap;}
+  .panell-nou .nota-peu{color:var(--text-dim); font-size:12.5px; line-height:1.55;
+            border-top:1px solid var(--line); margin-top:13px; padding-top:13px;}
   .panell-nou .repeteix{display:flex; align-items:center; gap:12px; width:100%; background:var(--bg-alt);
             border:1px solid var(--line); border-radius:14px; padding:13px 14px;
             color:var(--text); text-align:left; margin-bottom:12px;}
