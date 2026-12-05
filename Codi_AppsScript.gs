@@ -2750,6 +2750,14 @@ function provaAlertes() {
     diu(r.data.fet === 'Ho gestiona', 'text de l\'estat: ' + r.data.fet);
     diu(r.data.correu === 'no en calia cap', 'correu: ' + r.data.correu);
 
+    /* Els dos camps que fan que el WhatsApp pugui dir el mateix que el
+       correu. Si no tornen, el boto del DT envia nomes el nom i la
+       decisio, i ell ha d'obrir el correu per saber de que li parlen. */
+    diu(r.data.senyals === 'Dolor que limita - prova',
+        'els senyals tornen a l\'app: ' + (r.data.senyals || 'NO HI SON'));
+    diu(String(r.data.nota).indexOf('Nota de prova') === 0,
+        'la nota torna a l\'app: ' + (r.data.nota || 'NO HI ES'));
+
     // ---- tornar-la a llegir ----
     var g = gestionsDAlertes_(14);
     diu(!!g[j.id], 'la gestio hi es, per a ' + j.nom);
@@ -2773,6 +2781,24 @@ function provaAlertes() {
           String(r2.data.correu).indexOf('no hi ha cap adreca') === 0,
           'intent de correu: ' + r2.data.correu);
     }
+
+    /* El telefon del DT. Sense aixo el boto de WhatsApp no surt, i
+       l'avis nomes arriba al correu -- que un dissabte al vespre no mira
+       ningu, que es justament el motiu del boto. */
+    diu(!!(r2.data && r2.data.tel_dt),
+        'telefon del DT per al WhatsApp: ' +
+        ((r2.data && r2.data.tel_dt) || 'BUIT al Config (tel_dt) -> el boto no surt'));
+
+    /* On va a parar l'avis de debo. No es un encert ni un error: es el
+       que cal mirar abans de donar-ho als entrenadors, perque ells
+       llegeixen "enviat al director esportiu" i es queden tranquils. */
+    var c = configuracio_();
+    out.push('');
+    out.push('Qui rep l\'avis ara mateix:');
+    out.push('  mail_dt          = ' + (text_(c.mail_dt) || '(buit)'));
+    out.push('  mail_coordinador = ' + (text_(c.mail_coordinador) || '(buit)'));
+    out.push('  tel_dt           = ' + (text_(c.tel_dt) || '(buit)'));
+    out.push('');
 
     // ---- la finestra de dies ----
     var g0 = gestionsDAlertes_(0);
