@@ -25,6 +25,57 @@
   'use strict';
   if (location.search.indexOf('demo') === -1) return;
 
+  /* ═════════ que no deixi rastre ═════════
+
+     L'app desa a localStorage el codi de qui ha entrat i l'ultim panell
+     que ha rebut, per poder obrir-se de seguida el cop seguent. Si la
+     demo escriu alla, les jugadores inventades es queden al navegador:
+     qui despres obri l'app de debo veu un moment l'Aina Bosch amb el
+     genoll, i si es el seu propi mobil, hi perd el panell seu i el seu
+     codi.
+
+     Com que aquest fitxer es carrega ABANS que app.js, n'hi ha prou de
+     canviar-li el magatzem per un que nomes viu a la memoria. L'app no
+     se n'assabenta -- fa getItem i setItem igual -- i en tancar la
+     pestanya no queda res. El localStorage de debo ni es llegeix ni es
+     toca. */
+  (function sensePetjada() {
+    var caixa = {};
+    var memoria = {};
+
+    /* Els metodes, amagats: en un localStorage de debo, Object.keys()
+       torna les claus desades i no pas getItem i companyia. Avui l'app
+       no les recorre mai, pero si algun dia ho fa, que trobi el que
+       esperaria trobar. */
+    [
+      ['getItem', function (k) {
+        return Object.prototype.hasOwnProperty.call(caixa, k) ? caixa[k] : null;
+      }],
+      ['setItem', function (k, v) { caixa[String(k)] = String(v); }],
+      ['removeItem', function (k) { delete caixa[String(k)]; }],
+      ['clear', function () { caixa = {}; }],
+      ['key', function (i) { var c = Object.keys(caixa); return i < c.length ? c[i] : null; }]
+    ].forEach(function (p) {
+      Object.defineProperty(memoria, p[0], { value: p[1], enumerable: false });
+    });
+
+    Object.defineProperty(memoria, 'length', {
+      enumerable: false,
+      get: function () { return Object.keys(caixa).length; }
+    });
+
+    try {
+      Object.defineProperty(window, 'localStorage', {
+        configurable: true, value: memoria
+      });
+    } catch (err) {
+      /* Si el navegador no ho deixa canviar, mes val saber-ho ara que no
+         pas descobrir-ho quan la demo ja hagi escrit al mobil d'algu. */
+      console.warn('DEMO: no s\'ha pogut aillar el magatzem local.', err);
+    }
+  }());
+
+
   /* ═════════ les dates ═════════
      Totes es calculen a partir d'avui, aixi la demo no caduca mai: sempre
      ensenya "aquesta setmana". */
