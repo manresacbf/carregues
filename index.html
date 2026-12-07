@@ -849,6 +849,18 @@ const CONFIG = {
   API_INFORMES: "https://script.google.com/macros/s/AKfycbz_XCb91OWrANq6me5FoMbdO96aDoMdNsby_jjCuBMSKgYWZ-PLU10kH7pYWYnkjJbt5Q/exec"
 };
 </script>
+<!-- El mode demo, per ensenyar l'app projectada sense dependre de la
+     cobertura ni esperar el full. Nomes es baixa si l'adreca porta ?demo:
+     a qui fa servir l'app de debo no li costa ni una peticio.
+
+     document.write i no un <script> normal a posta: ha de quedar carregat
+     i executat ABANS que app.js, i aquesta es l'unica manera senzilla de
+     fer que un script condicional segueixi bloquejant. -->
+<script>
+  if (location.search.indexOf('demo') !== -1) {
+    document.write('<scr' + 'ipt src="dades-demo.js"></scr' + 'ipt>');
+  }
+</script>
 <script src="app.js"></script>
 </body>
 </html>

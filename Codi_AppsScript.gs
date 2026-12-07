@@ -507,18 +507,32 @@ function provaMuntatge() {
   if (shU && shU.getLastRow() > 1) {
     var capsU = capcalera_(shU);
     var iProva = capsU.indexOf('prova'), iNom = capsU.indexOf('nom'), iEq = capsU.indexOf('equips');
+    var iRol = capsU.indexOf('rol');
     var filesU = shU.getRange(2, 1, shU.getLastRow() - 1, capsU.length).getValues();
     var provadors = [];
+    var cecs = [];
     filesU.forEach(function (f) {
       // esSi_ i no siNo_: siNo_ torna 'SI' en majuscules i la comparacio
       // amb minuscules no s'acomplia mai, aixi que aquesta comprovacio
       // deia "cap encara" encara que el full estigues ben posat.
       if (iProva >= 0 && esSi_(f[iProva])) {
-        provadors.push(text_(f[iNom]) + ' (' + (text_(f[iEq]) || 'sense equip') + ')');
+        var nom = text_(f[iNom]);
+        var rol = iRol >= 0 ? text_(f[iRol]).toLowerCase() : '';
+        var equips = text_(f[iEq]);
+        provadors.push(nom + ' (' + (rol || 'sense rol') + ', ' +
+                       (equips || 'sense equip') + ')');
+        /* Qui no es director i no te cap equip NO VEU RES: equipsPermesos_
+           li torna una llista buida i el filtre de jugadores no en deixa
+           passar cap. Obre l'app i troba un panell buit, sense cap error i
+           sense cap explicacio. Val mes saber-ho ara que no pas el dia de
+           la presentacio. */
+        if (rol.indexOf('director') !== 0 && !equips) cecs.push(nom);
       }
     });
-    diu(true, 'entrenadors a la prova: ' +
-              (provadors.length ? provadors.join(' | ') : 'cap encara'));
+    diu(true, 'a la prova: ' + (provadors.length ? provadors.join(' | ') : 'cap encara'));
+    diu(cecs.length === 0, cecs.length
+      ? 'NO VEURAN RES (no son director i no tenen equip): ' + cecs.join(', ')
+      : 'tothom qui esta a la prova pot veure alguna jugadora');
   }
 
   // ---- el comptador de sessions ----
@@ -624,9 +638,30 @@ function llista_(v) {
   return text_(v).split(',').map(function (s) { return s.trim(); }).filter(function (s) { return s; });
 }
 
+/* Una data en UTC, com a 'YYYY-MM-DD'.
+
+   Dona EXACTAMENT el mateix que Utilities.formatDate(d, 'UTC', 'yyyy-MM-dd')
+   -- toISOString() ja va en UTC -- pero sense sortir a cridar cap servei
+   de Google. provaDates() ho comprova lletra per lletra.
+
+   Aixo importa molt mes del que sembla. dataISO_ es crida un cop per CADA
+   fila de Registres quan es busca per on comencen els ultims 28 dies, i
+   cada Utilities.formatDate es un salt fora del JavaScript que costa al
+   voltant d'un mil.lisegon. Amb 58 jugadores x 2 formularis x 3 dies son
+   unes 350 files noves cada setmana: pel desembre ja son uns quants
+   segons per cada obertura del panell, i cada setmana que passa, mes. */
+function utcISO_(d) {
+  try {
+    return d.toISOString().slice(0, 10);
+  } catch (err) {
+    // Una data impossible no pot tombar tota la crida per una cel.la.
+    return '';
+  }
+}
+
 /** Data com a 'YYYY-MM-DD', vingui com vingui del full. */
 function dataISO_(v) {
-  if (v instanceof Date) return Utilities.formatDate(v, 'UTC', 'yyyy-MM-dd');
+  if (v instanceof Date) return utcISO_(v);
   var s = text_(v);
   if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
   if (/^\d{1,2}[\/-]\d{1,2}[\/-]\d{4}$/.test(s)) {
@@ -641,7 +676,7 @@ function sumaDies_(iso, n) {
   var p = iso.split('-');
   var d = new Date(Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2])));
   d.setUTCDate(d.getUTCDate() + n);
-  return Utilities.formatDate(d, 'UTC', 'yyyy-MM-dd');
+  return utcISO_(d);
 }
 
 function codiDia_(iso) {
@@ -1856,6 +1891,98 @@ function getCataleg_(usuari) {
     exercicis: llista,
     pes_de_10: num_(configuracio_().pes_de_10) || 14
   }});
+}
+
+
+/* ------------------------------------------------------------------ *
+ *  Prova: les dates                                                    *
+ * ------------------------------------------------------------------ */
+
+/**
+ * Comprova que haver tret Utilities.formatDate NO mou cap registre de
+ * dia, i de passada mesura quant s'hi guanya.
+ *
+ * Es la prova que fa que el canvi es pugui publicar tranquil: si una
+ * sola data sortis diferent, tots els registres d'aquell dia anirien a
+ * parar al dia del costat.
+ */
+function provaDates() {
+  var out = [];
+  var problemes = 0;
+  function diu(ok, t) { out.push((ok ? 'BE   ' : 'MAL  ') + t); if (!ok) problemes++; }
+
+  /* Tres anys de dates, i de cada dia tres hores diferents: mitjanit, el
+     migdia i les 23 h. Les hores son on es trencaria, si es trenques:
+     una data a les 23 h d'un fus per davant d'UTC cau al dia anterior. */
+  var mostres = [];
+  var base = Date.UTC(2025, 0, 1);
+  for (var i = 0; i < 1100; i++) {
+    [0, 12, 23].forEach(function (h) {
+      mostres.push(new Date(base + i * 86400000 + h * 3600000));
+    });
+  }
+  // I els canvis d'hora, l'any de traspas i els finals d'any.
+  ['2024-02-29', '2025-03-30', '2025-10-26', '2025-12-31', '2026-01-01'].forEach(function (s) {
+    var p = s.split('-');
+    [0, 1, 2, 22, 23].forEach(function (h) {
+      mostres.push(new Date(Date.UTC(+p[0], +p[1] - 1, +p[2], h)));
+    });
+  });
+
+  var diferents = 0, exemple = '';
+  mostres.forEach(function (d) {
+    var vell = Utilities.formatDate(d, 'UTC', 'yyyy-MM-dd');
+    var nou = utcISO_(d);
+    if (vell !== nou) {
+      diferents++;
+      if (!exemple) exemple = d.toISOString() + ' -> ' + vell + ' vs ' + nou;
+    }
+  });
+  diu(diferents === 0, mostres.length + ' dates comprovades una per una, ' +
+      diferents + ' diferents' + (exemple ? ' (' + exemple + ')' : ''));
+
+  // Una data impossible no ha de tombar res.
+  diu(utcISO_(new Date('aixo no es una data')) === '',
+      'una data impossible torna buit en comptes de petar');
+
+  // I que dataISO_ i sumaDies_ segueixin fent el que feien.
+  diu(dataISO_(new Date(Date.UTC(2026, 11, 22))) === '2026-12-22',
+      'dataISO_ amb un objecte Date: ' + dataISO_(new Date(Date.UTC(2026, 11, 22))));
+  diu(dataISO_('2026-12-22') === '2026-12-22', 'dataISO_ amb text ISO');
+  diu(dataISO_('22/12/2026') === '2026-12-22', 'dataISO_ amb text 22/12/2026');
+  diu(sumaDies_('2026-12-22', 7) === '2026-12-29', 'sumaDies_ endavant');
+  diu(sumaDies_('2026-01-01', -1) === '2025-12-31', 'sumaDies_ enrere, canviant d\'any');
+  diu(sumaDies_('2026-03-28', 2) === '2026-03-30', 'sumaDies_ passant el canvi d\'hora');
+
+  /* Quant costava i quant costa. Dos mil conversions son mes o menys les
+     files que hi ha al full a mig desembre. */
+  var n = 2000;
+  var quan = new Date();
+  var t0 = Date.now();
+  for (var a = 0; a < n; a++) Utilities.formatDate(quan, 'UTC', 'yyyy-MM-dd');
+  var msVell = Date.now() - t0;
+  var t1 = Date.now();
+  for (var b = 0; b < n; b++) utcISO_(quan);
+  var msNou = Date.now() - t1;
+  out.push('');
+  out.push(n + ' conversions de data:');
+  out.push('  com estava (Utilities.formatDate) : ' + msVell + ' ms');
+  out.push('  com esta ara (utcISO_)            : ' + msNou + ' ms');
+
+  // I el panell sencer, que es el que de debo es nota.
+  out.push('');
+  try {
+    var t2 = Date.now();
+    getPanell_('', dillunsDe_(avuiISO_()),
+               { nom: 'Prova de temps', rol: 'director', equips: [], prova: true });
+    out.push('El panell sencer, ara: ' + (Date.now() - t2) + ' ms');
+  } catch (err) {
+    out.push('El panell no s\'ha pogut mesurar: ' + (err && err.message ? err.message : err));
+  }
+
+  out.push('');
+  out.push(problemes ? '>>> ' + problemes + ' cosa/es per mirar' : '>>> TOT BE');
+  Logger.log(out.join('\n'));
 }
 
 
