@@ -72,7 +72,7 @@ const DIES_CURT = ['dl', 'dm', 'dc', 'dj', 'dv', 'ds', 'dg'];
 /* La versio que s'esta executant. Ha de coincidir amb VERSIO del
    service-worker.js: es l'unica manera de saber, des del telefon, si l'app
    ja s'ha refrescat. */
-const VERSIO_APP = 'v56';
+const VERSIO_APP = 'v57';
 
 const CLAUS = {
   sessio: 'carregues.sessio',
@@ -2017,6 +2017,12 @@ const BLOCS_EX = [
     { id: 'esc1', nom: 'Fora pista', pes: 1 },
     { id: 'esc2', nom: 'Joc a pista', pes: 3 },
     { id: 'esc3', nom: 'Tec-tac bàsic', pes: 4 }] },
+  /* Pes 0 a posta: una explicació no cansa ningú. Els minuts sí que
+     compten, i per això baixen la duresa prevista de la sessió, que és
+     el que de debò ha passat: una hora amb deu minuts de pissarra al mig
+     és, de mitjana, menys exigent que una hora sencera jugant. */
+  { id: 'teo', nom: 'Teoria', items: [
+    { id: 'teo1', nom: 'Explicació o pissarra', pes: 0 }] },
   { id: 'tir', nom: 'Tir', items: [
     { id: 'tir1', nom: 'Volum estàtic', pes: 2 },
     { id: 'tir2', nom: 'Volum en moviment', pes: 3 },

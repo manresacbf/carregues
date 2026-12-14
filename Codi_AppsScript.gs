@@ -333,6 +333,12 @@ var CATALEG_INICIAL = [
   ['esc1', 'Escalfament',                    'Fora pista',             1, 0],
   ['esc2', 'Escalfament',                    'Joc a pista',            3, 0],
   ['esc3', 'Escalfament',                    'Tec-tac bàsic',          4, 0],
+  /* Pes 0 a posta: una explicacio no cansa ningu. Pero els minuts SI que
+     compten, i per aixo baixa la duresa prevista de la sessio: mitja hora
+     amb un quart de pissarra al mig es, de mitjana, menys exigent que
+     mitja hora sencera jugant. Que es exactament el que han sentit elles,
+     que es amb qui ho comparem. */
+  ['teo1', 'Teoria',                         'Explicació o pissarra',  0, 0],
   ['tir1', 'Tir',                            'Volum estàtic',          2, 0],
   ['tir2', 'Tir',                            'Volum en moviment',      3, 0],
   ['tir3', 'Tir',                            'Tir competitiu',         5, 0],
@@ -406,6 +412,73 @@ function omplirCataleg() {
 
   sh.getRange(2, 1, files.length, caps.length).setValues(files);
   Logger.log('Escrits ' + files.length + ' exercicis a "' + FULLS.exercicis.nom + '".');
+}
+
+
+/**
+ * Afegeix al full els exercicis de CATALEG_INICIAL que encara no hi son,
+ * i no toca RES del que ja hi ha.
+ *
+ * omplirCataleg() no serveix per aixo: es nega a escriure si la pestanya
+ * ja te files, perque el full mana sobre el codi i un pes canviat a ma
+ * no s'ha de perdre mai. Pero quan s'afegeix un exercici nou a la llista
+ * de referencia cal una manera de baixar-lo al full sense buidar-la.
+ *
+ * Es pot executar tantes vegades com es vulgui: si no hi ha res nou, no
+ * escriu res i ho diu.
+ */
+function completaCataleg() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(FULLS.exercicis.nom);
+  if (!sh) {
+    Logger.log('No hi ha la pestanya "' + FULLS.exercicis.nom + '". Executa setup() primer.');
+    return;
+  }
+  var caps = capcalera_(sh);
+  var iId = caps.indexOf('id');
+  if (iId === -1) {
+    Logger.log('La pestanya "' + FULLS.exercicis.nom + '" no te columna "id".');
+    return;
+  }
+
+  /* Els que ja hi son, actius o retirats. Un exercici retirat a ma NO
+     s'ha de tornar a afegir: si el DT l'ha donat de baixa, per algun
+     motiu sera. */
+  var teId = {};
+  if (sh.getLastRow() > 1) {
+    sh.getRange(2, iId + 1, sh.getLastRow() - 1, 1).getValues()
+      .forEach(function (f) {
+        var id = text_(f[0]);
+        if (id) teId[id] = true;
+      });
+  }
+
+  var nous = CATALEG_INICIAL.filter(function (e) { return !teId[e[0]]; });
+  if (!nous.length) {
+    Logger.log('El full ja te tots els exercicis de la llista (' +
+               Object.keys(teId).length + '). No s\'hi ha tocat res.');
+    return;
+  }
+
+  var files = nous.map(function (e) {
+    var fila = [];
+    caps.forEach(function (c) {
+      if (c === 'id') fila.push(e[0]);
+      else if (c === 'bloc') fila.push(e[1]);
+      else if (c === 'nom') fila.push(e[2]);
+      else if (c === 'pes') fila.push(e[3]);
+      else if (c === 'bonus') fila.push(e[4]);
+      else if (c === 'actiu') fila.push('si');
+      else fila.push('');
+    });
+    return fila;
+  });
+
+  sh.getRange(sh.getLastRow() + 1, 1, files.length, caps.length).setValues(files);
+  Logger.log('Afegits ' + files.length + ' exercici/s nou/s: ' +
+             nous.map(function (e) { return e[1] + ' · ' + e[2]; }).join(', ') +
+             '.\nNo s\'ha tocat cap de les ' + Object.keys(teId).length +
+             ' files que ja hi havia.');
 }
 
 
@@ -2069,14 +2142,19 @@ function provaEntrenament() {
     }
 
     /* Es tria un exercici que NO pot ser competitiu i un que SI, per
-       comprovar que el bonus se suma on toca i enlloc mes. */
+       comprovar que el bonus se suma on toca i enlloc mes.
+
+       El de sense bonus ha de tenir pes > 0: al cataleg hi ha la teoria,
+       que pesa zero a posta, i si li tocava a ella aquesta prova
+       multiplicaria per zero i no comprovaria absolutament res. */
     var sense = null, amb = null;
     ids.forEach(function (id) {
-      if (!sense && cat[id].bonus === 0) sense = cat[id];
+      if (!sense && cat[id].bonus === 0 && cat[id].pes > 0) sense = cat[id];
       if (!amb && cat[id].bonus > 0) amb = cat[id];
     });
     if (!sense || !amb) {
-      Logger.log('MAL  Al cataleg hi ha d\'haver exercicis amb bonus i sense.');
+      Logger.log('MAL  Al cataleg hi ha d\'haver exercicis amb bonus i sense, ' +
+                 'i els de sense bonus no poden pesar tots zero.');
       return;
     }
 
