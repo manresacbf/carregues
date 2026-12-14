@@ -72,7 +72,7 @@ const DIES_CURT = ['dl', 'dm', 'dc', 'dj', 'dv', 'ds', 'dg'];
 /* La versio que s'esta executant. Ha de coincidir amb VERSIO del
    service-worker.js: es l'unica manera de saber, des del telefon, si l'app
    ja s'ha refrescat. */
-const VERSIO_APP = 'v58';
+const VERSIO_APP = 'v59';
 
 const CLAUS = {
   sessio: 'carregues.sessio',
@@ -1388,6 +1388,9 @@ let equipPanell = '';
    calia tornar-lo a obrir per cada setmana que es volia tirar enrere. */
 let mesObertPanell = false;
 
+/* Igual amb "Veure les N restants" de la llista d'avisos. */
+let ulladaSenceraPanell = false;
+
 /* Una jugadora pot ser de mes d'un equip: n'hi ha que entrenen amb dos.
    El full ho envia a 'equips'; 'equip' continua sent el text per ensenyar. */
 function equipsDe(j) {
@@ -1798,7 +1801,6 @@ function pintaPanellNou() {
   if (equipPanell && equips.indexOf(equipPanell) === -1) equipPanell = '';
   const visibles = jugadoresVisibles();
   const diesEsperats = diesComptats(visibles);
-  const c = complimentDe(visibles, diesEsperats);
 
   const u = panell.usuari || {};
   const seus = (u.equips || []).join(', ');
@@ -1815,7 +1817,7 @@ function pintaPanellNou() {
     ? llista.map((f, i) =>
         '<button type="button" class="fitxa-al' +
             (f.nivell === 'roja' ? ' roja' : (f.nivell === 'calma' ? ' calma' : '')) +
-            (i >= MAX_VISIBLES ? ' extra amagat' : '') +
+            (i >= MAX_VISIBLES && !ulladaSenceraPanell ? ' extra amagat' : '') +
             '" data-alerta="' + esc(f.id) + '">' +
           '<span class="dalt"><span class="qui">' + esc(f.nom) + '</span>' +
             (f.marca ? '<span class="estat">' + esc(f.marca) + '</span>' : '') +
@@ -1826,7 +1828,7 @@ function pintaPanellNou() {
           '</span>' +
           (f.nota ? '<span class="qui-ho-te">' + esc(f.nota) + '</span>' : '') +
         '</button>').join('') +
-      (llista.length > MAX_VISIBLES
+      (llista.length > MAX_VISIBLES && !ulladaSenceraPanell
         ? '<button type="button" class="chip" id="mes-ullada" style="margin-top:4px">' +
           'Veure les ' + (llista.length - MAX_VISIBLES) + ' restants</button>'
         : '')
@@ -1875,13 +1877,55 @@ function pintaPanellNou() {
         ' title="' + esc(titol) + '">' + txt + '</td></tr>';
   }).join('');
 
+  /* ---- el calaix "Mes" ----
+     Les entrades es munten en una llista perque l'etiqueta plegada les
+     pugui anomenar. Abans deia sempre "planificar, partit…", i justament
+     al director, que es a qui NO se li pinten aquells dos botons, li
+     anunciava dues coses que no pot fer mentre li amagava les dues que
+     si que te. Era l'unic lloc on ell pot anar. */
+  const mesEntrades = [];
+  if (esDirector()) {
+    mesEntrades.push({ id: 'mes-resum', ic: '&#128202;',
+                       text: 'Resum de sessions', curt: 'resum' });
+    if (CONFIG.API_INFORMES) {
+      mesEntrades.push({ id: 'mes-informes', ic: '&#128196;',
+                         text: 'Generar informes', curt: 'informes' });
+    }
+  } else {
+    // Planificar i el dia de partit son de qui es a la pista.
+    mesEntrades.push({ id: 'mes-planificar', ic: '&#128197;',
+                       text: 'Planificar la setmana', curt: 'planificar' });
+    mesEntrades.push({ id: 'mes-partit', ic: '&#127936;',
+                       text: 'Dia de partit', curt: 'partit' });
+  }
+  if (informesEquip && informesEquip.length) {
+    mesEntrades.push({ id: 'mes-inf-equip', ic: '&#128196;',
+                       text: 'Informes de l&rsquo;equip', curt: 'informes' });
+  }
+
+  const mesEtiqueta = mesEntrades.map((x) => x.curt)
+    .concat(['sortir'])
+    .filter((x, i, l) => l.indexOf(x) === i)
+    .join(', ');
+
   /* ---- la pantalla ---- */
   $('#contingut').innerHTML =
     '<div class="panell-nou">' +
 
     '<p class="meta" style="margin:0 0 4px">' + esc(u.nom || '') +
       (u.rol === 'director' ? ' · tots els equips' : (seus ? ' · ' + esc(seus) : '')) +
-      ' · setmana del ' + esc(formatDia(panell.setmana)) + '</p>' +
+      '</p>' +
+
+    /* Les fletxes de setmana, a dalt i a la vista. Abans eren dins del
+       plegable "Mes", i qui no l'havia obert mai no tenia cap motiu per
+       pensar que es podia mirar enrere. El panell de sempre ja les te
+       aqui: era el nou qui les havia amagades. */
+    '<div class="mes-setm" style="margin:0 0 8px">' +
+      '<button type="button" class="chip" id="setm-ant" aria-label="Setmana anterior">&larr;</button>' +
+      '<span class="meta">Setmana del ' + esc(formatDia(panell.setmana)) + '</span>' +
+      '<button type="button" class="chip" id="setm-seg" aria-label="Setmana seg&uuml;ent">&rarr;</button>' +
+    '</div>' +
+
     (panellDeCache
       ? '<p class="meta" style="margin:0 0 10px; color:var(--avis)">Dades ' +
         (copia && copia.ts ? faQuant(copia.ts) : 'd&#39;abans') + ' · actualitzant…</p>'
@@ -1934,31 +1978,11 @@ function pintaPanellNou() {
     '<details class="plegable" id="mes-plegable"' + (mesObertPanell ? ' open' : '') +
       ' style="margin-bottom:14px">' +
       '<summary><span class="eyebrow">M&eacute;s</span>' +
-        '<span class="quantes">' +
-          (c.sense.length ? c.sense.length + ' sense resposta' : 'planificar, partit…') +
-        '</span></summary>' +
+        '<span class="quantes">' + mesEtiqueta + '</span></summary>' +
       '<div class="mes-llista">' +
-        // Planificar i el dia de partit son de qui es a la pista.
-        (esDirector() ? ''
-          : '<button type="button" class="enll" id="mes-planificar">' +
-              '<span class="ic">&#128197;</span> Planificar la setmana</button>' +
-            '<button type="button" class="enll" id="mes-partit">' +
-              '<span class="ic">&#127936;</span> Dia de partit</button>') +
-        (esDirector()
-          ? '<button type="button" class="enll" id="mes-resum">' +
-              '<span class="ic">&#128202;</span> Resum de sessions</button>' +
-            (CONFIG.API_INFORMES
-              ? '<button type="button" class="enll" id="mes-informes">' +
-                '<span class="ic">&#128196;</span> Generar informes</button>' : '')
-          : '') +
-        (informesEquip && informesEquip.length
-          ? '<button type="button" class="enll" id="mes-inf-equip">' +
-            '<span class="ic">&#128196;</span> Informes de l&rsquo;equip</button>' : '') +
-        '<div class="mes-setm">' +
-          '<button type="button" class="chip" id="setm-ant">&larr;</button>' +
-          '<span class="meta">Setmana del ' + esc(formatDia(panell.setmana)) + '</span>' +
-          '<button type="button" class="chip" id="setm-seg">&rarr;</button>' +
-        '</div>' +
+        mesEntrades.map((x) =>
+          '<button type="button" class="enll" id="' + x.id + '">' +
+            '<span class="ic">' + x.ic + '</span> ' + x.text + '</button>').join('') +
         '<p class="meta" style="margin:2px 2px 0">Dies comptats aquesta setmana: ' +
           (diesEsperats.length
             ? diesEsperats.map((d) => esc(diaCurt(d)) + ' ' + esc(d.slice(8, 10))).join(', ')
@@ -1973,8 +1997,12 @@ function pintaPanellNou() {
   /* ---- els botons ---- */
   const toast = () => avisa('Aix&ograve; encara no hi &eacute;s');
 
+  /* Un cop obert, queda obert. Es repinta mes sovint del que sembla —en
+     canviar de setmana, quan arriben els informes i cada cop que es torna
+     a l'app—, i cada repintada el tornava a plegar. */
   if ($('#mes-ullada')) {
     $('#mes-ullada').addEventListener('click', () => {
+      ulladaSenceraPanell = true;
       $$('#contingut .fitxa-al.extra').forEach((x) => x.classList.remove('amagat'));
       $('#mes-ullada').classList.add('amagat');
     });
@@ -3488,7 +3516,18 @@ function pintaPartitStaff() {
     return;
   }
   const equip = equipPanell && equips.indexOf(equipPanell) !== -1 ? equipPanell : equips[0];
-  const data = avuiISO();
+
+  /* Obrir sempre amb el dia d'avui treia l'entrenador de la setmana que
+     estava mirant sense dir-li-ho. Si n'esta mirant una altra, s'obre amb
+     el dia d'aquella setmana on consta que es va jugar; si no en consta
+     cap —un partit que encara no s'ha entrat no hi surt—, el dissabte. */
+  const diesPanell = (panell && panell.dies) || [];
+  let data = avuiISO();
+  if (diesPanell.length && diesPanell.indexOf(data) === -1) {
+    const jugats = diesPanell.filter((d) => diesDePartit()[d]);
+    data = jugats.length ? jugats[jugats.length - 1]
+                         : (diesPanell[5] || diesPanell[diesPanell.length - 1]);
+  }
 
   $('#contingut').innerHTML =
     blocDataIEquip(equips, equip, data) +
