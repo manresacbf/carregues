@@ -72,7 +72,7 @@ const DIES_CURT = ['dl', 'dm', 'dc', 'dj', 'dv', 'ds', 'dg'];
 /* La versio que s'esta executant. Ha de coincidir amb VERSIO del
    service-worker.js: es l'unica manera de saber, des del telefon, si l'app
    ja s'ha refrescat. */
-const VERSIO_APP = 'v57';
+const VERSIO_APP = 'v58';
 
 const CLAUS = {
   sessio: 'carregues.sessio',
@@ -1383,6 +1383,11 @@ async function demanaPanell(dilluns) {
 
 let equipPanell = '';
 
+/* Si el plegable "Mes" estava obert, que hi segueixi despres de pintar.
+   A dins hi ha les fletxes de setmana, i es tancava sol a cada canvi:
+   calia tornar-lo a obrir per cada setmana que es volia tirar enrere. */
+let mesObertPanell = false;
+
 /* Una jugadora pot ser de mes d'un equip: n'hi ha que entrenen amb dos.
    El full ho envia a 'equips'; 'equip' continua sent el text per ensenyar. */
 function equipsDe(j) {
@@ -1664,8 +1669,31 @@ function blocAvuiPanell() {
   if (esDirector()) return '';
 
   const avui = avuiISO();
-  // Si s'esta mirant una setmana passada, aixo no hi pinta res.
-  if ((panell.dies || []).indexOf(avui) === -1) return '';
+
+  /* Si s'esta mirant una altra setmana, el bloc d'avui no hi pinta res.
+     Pero deixar el forat buit treia de la pantalla l'unica entrada
+     VISIBLE al planificador: l'altra es dins del plegable "Mes", que a
+     sobre es tanca sol cada cop que es canvia de setmana. Qui tirava una
+     setmana enrere es quedava sense cap manera obvia de consultar que hi
+     havia entrenat, i a mes sense saber del cert on era. */
+  if ((panell.dies || []).indexOf(avui) === -1) {
+    const quina = panell.setmana || '';
+    const passada = !!quina && quina < dillunsDe(avui);
+    return '<div class="avui calma">' +
+      '<div class="qd">Setmana del ' + esc(formatDia(quina)) + '</div>' +
+      '<div class="que">' +
+        (passada ? 'Aix&ograve; ja ha passat' : 'Aix&ograve; encara no ha arribat') + '</div>' +
+      '<div class="det">' + (passada
+        ? 'Pots consultar qu&egrave; es va entrenar, i confirmar-ne qualsevol ' +
+          'sessi&oacute; que t&rsquo;hagi quedat pendent.'
+        : 'La pots deixar muntada des d&rsquo;ara.') + '</div>' +
+      '<button type="button" class="btn secundari" id="avui-planificar">' +
+        (passada ? 'Veure els entrenaments &rarr;' : 'Planificar la setmana &rarr;') +
+      '</button>' +
+      '<button type="button" class="despres" id="avui-ara">' +
+        '&larr; Tornar a aquesta setmana</button>' +
+    '</div>';
+  }
 
   const ent = (panell.entrenaments || {})[avui] || null;
   const dia = diaCurt(avui);
@@ -1903,7 +1931,8 @@ function pintaPanellNou() {
       '</details>' +
     '</div>' +
 
-    '<details class="plegable" style="margin-bottom:14px">' +
+    '<details class="plegable" id="mes-plegable"' + (mesObertPanell ? ' open' : '') +
+      ' style="margin-bottom:14px">' +
       '<summary><span class="eyebrow">M&eacute;s</span>' +
         '<span class="quantes">' +
           (c.sense.length ? c.sense.length + ' sense resposta' : 'planificar, partit…') +
@@ -1985,6 +2014,23 @@ function pintaPanellNou() {
   };
   $('#setm-ant').addEventListener('click', () => vesSetmana(-7));
   $('#setm-seg').addEventListener('click', () => vesSetmana(7));
+
+  /* Les fletxes son aqui dins, aixi que si el plegable es tanca a cada
+     canvi de setmana, cal tornar-lo a obrir per cada clic. */
+  if ($('#mes-plegable')) {
+    $('#mes-plegable').addEventListener('toggle', () => {
+      mesObertPanell = $('#mes-plegable').open;
+    });
+  }
+
+  if ($('#avui-ara')) {
+    $('#avui-ara').addEventListener('click', () => {
+      amagaDetall();
+      panell = null;
+      setmanaPanell = dillunsDe(avuiISO());
+      pintaPanell();
+    });
+  }
 }
 
 /* La carrega amb escala propia, separada del magenta del club, que ja vol
