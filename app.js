@@ -72,7 +72,7 @@ const DIES_CURT = ['dl', 'dm', 'dc', 'dj', 'dv', 'ds', 'dg'];
 /* La versio que s'esta executant. Ha de coincidir amb VERSIO del
    service-worker.js: es l'unica manera de saber, des del telefon, si l'app
    ja s'ha refrescat. */
-const VERSIO_APP = 'v59';
+const VERSIO_APP = 'v60';
 
 const CLAUS = {
   sessio: 'carregues.sessio',
@@ -1871,6 +1871,8 @@ function pintaPanellNou() {
           ' data-jug="' + esc(j.id) + '" data-dia="' + esc(d.data) + '">' +
           (d.baixa ? '·' : '') +
           (d.molestia ? '<span class="punt-mol"></span>' : '') +
+          (d.comentaris && d.comentaris.length
+            ? '<span class="punt-com" title="Hi ha un comentari"></span>' : '') +
         '</td>';
       }).join('') +
       '<td class="variacio ' + (v === null ? 'neutre' : (alt ? 'alt' : (v <= -25 ? 'baix' : 'normal'))) + '"' +
@@ -1957,14 +1959,18 @@ function pintaPanellNou() {
       '</div>' +
       '<details class="plegable" style="margin:12px 0 0">' +
         '<summary><span class="eyebrow">Qu&egrave; vol dir aix&ograve;</span>' +
-          '<span class="quantes">quatre codis</span></summary>' +
+          '<span class="quantes">cinc codis</span></summary>' +
         '<div class="llegenda">' +
           '<div><span class="mostra" style="background:rgba(var(--carrega-rgb),.62)"></span>' +
             'La c&agrave;rrega del dia. Com m&eacute;s enc&egrave;s, m&eacute;s dura va ser, ' +
             'comparada amb la resta de la graella.</div>' +
           '<div><span class="mostra" style="background:rgba(var(--carrega-rgb),.30)">' +
             '<span class="punt-mol"></span></span>' +
-            'Aquell dia va dir alguna cosa. Toca la cel&middot;la i ho veur&agrave;s.</div>' +
+            'Aquell dia li feia mal alguna cosa.</div>' +
+          '<div><span class="mostra" style="background:rgba(var(--carrega-rgb),.30)">' +
+            '<span class="punt-com"></span></span>' +
+            'Aquell dia va escriure un comentari. Toca la cel&middot;la i el ' +
+            'llegir&agrave;s.</div>' +
           '<div><span class="mostra" style="background:var(--gris-fons)">·</span>' +
             'Era de baixa. Una cel&middot;la del tot buida vol dir que no va contestar.</div>' +
           '<div><span class="mostra" style="font-size:11px; display:grid; place-items:center">' +
@@ -3339,6 +3345,8 @@ function pintaPanell() {
           ' data-jug="' + esc(j.id) + '" data-dia="' + esc(d.data) + '">' +
           (d.baixa ? (d.baixa === 'lesio' ? '✚' : '○') : (te ? '' : (d.te_abans ? '·' : '–'))) +
           (d.molestia ? '<span class="punt-mol"></span>' : '') +
+          (d.comentaris && d.comentaris.length
+            ? '<span class="punt-com" title="Hi ha un comentari"></span>' : '') +
         '</td>';
       }).join('') +
       '<td class="variacio ' + (v === null ? 'neutre' : (alt ? 'alt' : (v <= -25 ? 'baix' : 'normal'))) + '"' +
@@ -3408,7 +3416,8 @@ function pintaPanell() {
         'Com més magenta, més càrrega. Les cel·les es comparen entre elles: la més encesa de ' +
         'tota la graella és la sessió més dura que ha fet qualsevol jugadora aquesta setmana, ' +
         'i la resta es pinten en proporció. ' +
-        'Punt taronja: molèstia. Vora vermella: la limita. «·»: va contestar abans però no després. ' +
+        'Punt taronja: molèstia. Cantonada doblegada: ha escrit un comentari. ' +
+        'Vora vermella: la limita. «·»: va contestar abans però no després. ' +
         '«–»: no va contestar.' +
       '</p>' +
       '<p class="meta" style="margin-top:8px">' +

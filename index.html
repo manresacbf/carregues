@@ -299,6 +299,7 @@
     font-size:10.5px; font-weight:600; color:var(--text-dim); letter-spacing:.02em;
   }
   table.graella td.cel{
+    position:relative;
     width:40px; height:40px; text-align:center; border-radius:8px;
     background:var(--bg-alt); border:1px solid var(--line); font-weight:700; font-size:12px;
   }
@@ -308,6 +309,19 @@
   table.graella td.cel.de-baixa{color:var(--avis); opacity:1; font-weight:700;
                                 background:rgba(245,165,36,.10);}
   table.graella td.cel .punt-mol{display:block; width:5px; height:5px; border-radius:50%; background:var(--avis); margin:1px auto 0;}
+  /* El comentari d'una jugadora no es veia enlloc: calia obrir la cel·la
+     per saber que n'hi havia un, i per tant no el llegia ningu. Cantonada
+     doblegada i no un segon punt, per dues raons: es distingeix de la
+     molestia d'una ullada encara que no es vegi be el color, i les dues
+     marques hi caben alhora sense trepitjar-se. */
+  table.graella td.cel .punt-com{
+    position:absolute; top:4px; right:4px; width:0; height:0;
+    /* Color explicit i no currentColor: les cel·les plenes porten
+       color:transparent per amagar-ne el numero, i la marca sortia
+       invisible justament als dies que tenen carrega. */
+    border-top:7px solid var(--text); border-left:7px solid transparent;
+    opacity:.7;
+  }
   .barra-compliment{height:9px; background:var(--bg-alt); border-radius:999px; overflow:hidden; margin:8px 0 6px;}
   .barra-compliment i{display:block; height:100%; background:var(--ok);}
 
@@ -521,6 +535,11 @@
      cel·la, i aqui quedava de mida zero. */
   .panell-nou .llegenda .punt-mol{
     display:block; width:6px; height:6px; border-radius:50%; background:var(--avis);
+  }
+  .panell-nou .llegenda .mostra{position:relative;}
+  .panell-nou .llegenda .punt-com{
+    position:absolute; top:3px; right:3px; width:0; height:0;
+    border-top:7px solid var(--text); border-left:7px solid transparent; opacity:.6;
   }
 
   /* ── el calaix "mes": el que es fa de tant en tant ── */
