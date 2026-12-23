@@ -72,7 +72,7 @@ const DIES_CURT = ['dl', 'dm', 'dc', 'dj', 'dv', 'ds', 'dg'];
 /* La versio que s'esta executant. Ha de coincidir amb VERSIO del
    service-worker.js: es l'unica manera de saber, des del telefon, si l'app
    ja s'ha refrescat. */
-const VERSIO_APP = 'v61';
+const VERSIO_APP = 'v62';
 
 const CLAUS = {
   sessio: 'carregues.sessio',
@@ -322,8 +322,10 @@ function pintaSync() {
   const n = pendents.length;
   p.classList.toggle('pendent', n > 0);
   p.classList.toggle('treballant', sincronitzant);
-  if (sincronitzant) t.textContent = 'Enviant…';
-  else if (!n) t.textContent = 'Enviat';
+  /* "Desat", no "Enviat": el que fa el boto de sota es desar, i dues
+     paraules per a la mateixa cosa a la mateixa pantalla confonen. */
+  if (sincronitzant) t.textContent = 'Desant…';
+  else if (!n) t.textContent = 'Desat';
   else t.textContent = n === 1 ? '1 pendent' : n + ' pendents';
 }
 
@@ -2153,6 +2155,11 @@ let setmanaPlan = null;      // el que ha tornat getEntrenaments
 let equipPla = '';           // de quin equip es la sessio que es munta
 let diaPlan = 0;             // quin dia s'esta mirant (0 = dilluns)
 let blocObertPlan = '';      // quin bloc d'exercicis es queda obert
+/* Quin exercici de la sessio esta obert (-1 = cap). La llista es plega:
+   oberts tots alhora, set exercicis feien 882 px i la pantalla d'un
+   mobil en te 760 d'utils, o sigui que no es podia veure una sessio
+   sencera ni arribar als totals sense baixar tres pantalles. */
+let exObertPla = -1;
 let desantPla = false;
 
 /* Els fulls i la gent d'aqui escriuen els decimals amb coma. */
@@ -2382,6 +2389,13 @@ function refrescaMinuts(d, i) {
   const t = totalsEx(d.exercicis);
   const v = $('#contingut [data-valor-min="' + i + '"]');
   if (v) v.innerHTML = d.exercicis[i].minuts + '<small>min</small>';
+  /* Les barres van respecte del mes llarg: pujar els minuts de l'obert pot
+     canviar la llargada de totes les altres, encara que no les toquem. */
+  const maxMin = Math.max(1, ...d.exercicis.map((x) => x.minuts || 0));
+  $$('#contingut [data-barra]').forEach((p) => {
+    const k = Number(p.getAttribute('data-barra'));
+    if (d.exercicis[k]) p.style.width = Math.round((d.exercicis[k].minuts / maxMin) * 100) + '%';
+  });
   if ($('#cos-sessio')) $('#cos-sessio').innerHTML = cosSessio(t);
   if ($('#cos-compara')) {
     $('#cos-compara').innerHTML =
@@ -2569,6 +2583,7 @@ function pintaSetmanaPla() {
 
   $$('#contingut [data-dia]').forEach((b) => b.addEventListener('click', () => {
     blocObertPlan = '';
+    exObertPla = -1;
     ves('#/dia/' + b.getAttribute('data-dia'));
   }));
 }
@@ -2604,15 +2619,43 @@ function pintaDiaPlaCos() {
   const passat = data <= avui;
   const fet = d.estat === 'fet';
 
+  /* El mes llarg de la sessio marca el 100% de les barres: la barra diu
+     quant s'emporta cada exercici comparat amb el que mes, no respecte
+     d'un total inventat. */
+  const maxMin = Math.max(1, ...(d.exercicis || []).map((x) => x.minuts || 0));
+
   const tasques = (d.exercicis || []).map((x, i) => {
     const e = exerciciEx(x.exercici);
     if (!e) return '';
+    /* Plegat, l'exercici es una linia: bloc, nom, minuts i la barra. Obert,
+       es la targeta de sempre amb els botons grossos.
+
+       Nomes n'hi ha un d'obert alhora, i per aixo els botons es poden
+       quedar a 52x46: amb tots oberts no hi cabien i el dit no encertava
+       els de 32 px amb l'app a la ma a la pista. */
+    if (i !== exObertPla) {
+      return '<button type="button" class="tasca-fila" data-obre="' + i +
+          '" aria-expanded="false">' +
+          '<span class="et">' +
+            '<span class="bl">' + esc(e.blocNom) + '</span>' +
+            '<span class="nm">' + esc(e.nom) + '</span>' +
+          '</span>' +
+          /* Plegat tambe s'ha de veure quin exercici es competitiu: es el
+             que li puja el pes, i amagar-ho voldria dir obrir-los un per un
+             per saber que s'ha marcat. */
+          (x.competitiu ? '<span class="cmp">comp</span>' : '<span class="cmp"></span>') +
+          '<span class="m" data-valor-min="' + i + '">' + x.minuts + ' min</span>' +
+          '<span class="via"><span class="plena" data-barra="' + i +
+            '" style="width:' + Math.round((x.minuts / maxMin) * 100) + '%"></span></span>' +
+        '</button>';
+    }
     /* La creu va a dalt a la dreta, i no enganxada al +. Abans els quatre
        botons anaven en fila (- valor + x) i un dit que apuntava al + treia
        l'exercici sencer. Els minuts tenen fila propia per tenir l'amplada
        de poder fer els botons prou grans per encertar-los. */
-    return '<div class="tasca">' +
-        '<span class="nom"><span class="bl">' + esc(e.blocNom) + '</span>' + esc(e.nom) + '</span>' +
+    return '<div class="tasca oberta">' +
+        '<button type="button" class="nom" data-obre="' + i + '" aria-expanded="true">' +
+          '<span class="bl">' + esc(e.blocNom) + '</span>' + esc(e.nom) + '</button>' +
         '<button type="button" class="treu" data-treu="' + i +
           '" aria-label="Treure aquest exercici">&#10005;</button>' +
         '<span class="mins">' +
@@ -2781,8 +2824,20 @@ function pintaDiaPlaCos() {
     d.exercicis[i].minuts = Math.min(180, d.exercicis[i].minuts + 1);
     refrescaMinuts(d, i);
   }));
+  /* Tocar una linia l'obre i tanca la que hi hagues; tocar el nom de la
+     que ja esta oberta la torna a plegar. */
+  $$('#contingut [data-obre]').forEach((b) => b.addEventListener('click', () => {
+    const i = Number(b.getAttribute('data-obre'));
+    exObertPla = (exObertPla === i ? -1 : i);
+    refes();
+  }));
   $$('#contingut [data-treu]').forEach((b) => b.addEventListener('click', () => {
-    d.exercicis.splice(Number(b.getAttribute('data-treu')), 1); refes();
+    const i = Number(b.getAttribute('data-treu'));
+    d.exercicis.splice(i, 1);
+    /* Treure'l deixa la llista plegada: si es quedes obert el mateix
+       index, s'obriria sol el que hagi passat a ocupar-lo. */
+    exObertPla = -1;
+    refes();
   }));
   $$('#contingut [data-comp]').forEach((b) => b.addEventListener('click', () => {
     const i = Number(b.getAttribute('data-comp'));
@@ -2801,6 +2856,9 @@ function pintaDiaPlaCos() {
     d.exercicis.push({ exercici: idEx,
                        minuts: propi || setmanaPlan.minuts_exercici || 10,
                        competitiu: false });
+    // S'obre sol: afegir-lo i haver de tocar-lo per posar-li els minuts
+    // serien dos tocs per a una cosa que es fa sempre seguida.
+    exObertPla = d.exercicis.length - 1;
     refes();
   }));
   if ($('#repetir')) {

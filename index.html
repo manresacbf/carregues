@@ -616,7 +616,42 @@
   .panell-nou .tasca{display:grid; grid-template-columns:1fr auto; gap:9px 10px; background:var(--bg-alt);
          border:1px solid var(--line); border-radius:11px; padding:11px 12px;
          align-items:center; margin-bottom:9px;}
-  .panell-nou .tasca .nom{grid-column:1/2; grid-row:1/2; font-weight:600; font-size:14.5px; min-width:0;}
+  .panell-nou .tasca .nom{grid-column:1/2; grid-row:1/2; font-weight:600; font-size:14.5px;
+         min-width:0; background:none; border:0; padding:0; color:var(--text);
+         font-family:inherit; text-align:left; -webkit-tap-highlight-color:transparent;}
+  /* ---- l'exercici plegat: una linia ---- */
+  /* Nomes s'obre el que estas tocant. Oberts tots alhora, set exercicis
+     feien 882 px i la pantalla util d'un mobil en te 760: no es podia
+     veure una sessio sencera, i els totals quedaven tres pantalles avall. */
+  .panell-nou .tasca-fila{display:grid; grid-template-columns:minmax(0,1fr) auto auto;
+         gap:5px 8px; width:100%; text-align:left; background:var(--bg-alt);
+         border:1px solid var(--line); border-radius:11px; padding:9px 12px 10px;
+         margin-bottom:7px; color:var(--text); font-family:inherit;
+         touch-action:manipulation; -webkit-tap-highlight-color:transparent;}
+  .panell-nou .tasca-fila:active{border-color:var(--pink-dim);}
+  /* Si no hi cap tot, el que es retalla es el nom del bloc i no el de
+     l'exercici: "Tecnica individual - defensa" es llarg, pero el que
+     distingeix una linia de l'altra es el "2-3 esforcos" del final. */
+  .panell-nou .tasca-fila .et{display:flex; align-items:baseline; gap:5px;
+         font-size:13.5px; font-weight:600; min-width:0;}
+  .panell-nou .tasca-fila .et .bl{flex:0 1 auto; min-width:0; overflow:hidden;
+         text-overflow:ellipsis; white-space:nowrap; flex-shrink:999;
+         color:var(--text-dim); font-weight:700; font-size:11px;
+         letter-spacing:.05em; text-transform:uppercase;}
+  .panell-nou .tasca-fila .et .bl::after{content:" \00b7";}
+  .panell-nou .tasca-fila .et .nm{flex:0 1 auto; min-width:0; overflow:hidden;
+         text-overflow:ellipsis; white-space:nowrap;}
+  .panell-nou .tasca-fila .cmp{color:var(--pink); font-size:11px; font-weight:700;
+         letter-spacing:.05em; text-transform:uppercase; white-space:nowrap;}
+  .panell-nou .tasca-fila .m{font-size:13px; font-weight:700;
+         font-variant-numeric:tabular-nums; white-space:nowrap;}
+  /* La barra diu quant s'emporta aquest exercici comparat amb el que mes
+     dura de la sessio: on van els minuts, sense llegir cap numero. */
+  .panell-nou .tasca-fila .via{grid-column:1/3; background:var(--line);
+         border-radius:999px; height:3px; overflow:hidden;}
+  .panell-nou .tasca-fila .via .plena{display:block; height:100%;
+         background:var(--pink); border-radius:999px;}
+  .panell-nou .tasca.oberta{border-color:var(--pink-dim);}
   .panell-nou .tasca .nom .bl{display:block; font-weight:700; font-size:10.5px; letter-spacing:.09em;
                   text-transform:uppercase; color:var(--text-dim); margin-bottom:1px;}
   .panell-nou .tasca .sota{grid-column:2/3; grid-row:2/3; justify-self:end; color:var(--text-dim);
@@ -755,7 +790,7 @@
     <button class="btn-icona amagat" id="enrere" aria-label="Enrere">←</button>
     <h1 id="titol">Rendiment</h1>
     <button class="btn-icona amagat" id="tema" aria-label="Canviar el fons">&#9680;</button>
-    <button class="sync" id="estat-sync"><span class="punt"></span><span id="estat-sync-text">Sincronitzat</span></button>
+    <button class="sync" id="estat-sync"><span class="punt"></span><span id="estat-sync-text">Desat</span></button>
   </div>
   <main id="contingut"></main>
 
