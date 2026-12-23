@@ -333,6 +333,18 @@ var CATALEG_INICIAL = [
   ['esc1', 'Escalfament',                    'Fora pista',             1, 0],
   ['esc2', 'Escalfament',                    'Joc a pista',            3, 0],
   ['esc3', 'Escalfament',                    'Tec-tac bàsic',          4, 0],
+  /* El fisic que fan abans (o despres) de la pista. Elles ja el sumen
+     als seus minuts -- 'Fisic + pista' son 120 i 'Pista' 75, o sigui 45
+     minuts -- i fins ara l'entrenador no el podia posar enlloc: el
+     10/12 l'U18 va planificar 75 minuts i nou de dotze jugadores en van
+     declarar 120. Amb pes 6 aquella sessio hauria donat una duresa
+     prevista de 6,2 contra el 6,3 que van dir elles; sense el fisic,
+     deia 7,4. El 6 surt d'aquella sessio, que es l'unica on es podia
+     comprovar: el 3 i el 9 son una escala al voltant, per revisar al
+     febrer amb el pes_de_10. Bonus 0: el fisic no es competitiu. */
+  ['fis1', 'Físic',                          'Suau o preventiu',       3, 0],
+  ['fis2', 'Físic',                          'Força o estàndard',      6, 0],
+  ['fis3', 'Físic',                          'Fort',                   9, 0],
   /* Pes 0 a posta: una explicacio no cansa ningu. Pero els minuts SI que
      compten, i per aixo baixa la duresa prevista de la sessio: mitja hora
      amb un quart de pissarra al mig es, de mitjana, menys exigent que

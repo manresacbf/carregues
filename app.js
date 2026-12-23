@@ -72,7 +72,7 @@ const DIES_CURT = ['dl', 'dm', 'dc', 'dj', 'dv', 'ds', 'dg'];
 /* La versio que s'esta executant. Ha de coincidir amb VERSIO del
    service-worker.js: es l'unica manera de saber, des del telefon, si l'app
    ja s'ha refrescat. */
-const VERSIO_APP = 'v60';
+const VERSIO_APP = 'v61';
 
 const CLAUS = {
   sessio: 'carregues.sessio',
@@ -1383,12 +1383,8 @@ async function demanaPanell(dilluns) {
 
 let equipPanell = '';
 
-/* Si el plegable "Mes" estava obert, que hi segueixi despres de pintar.
-   A dins hi ha les fletxes de setmana, i es tancava sol a cada canvi:
-   calia tornar-lo a obrir per cada setmana que es volia tirar enrere. */
-let mesObertPanell = false;
-
-/* Igual amb "Veure les N restants" de la llista d'avisos. */
+/* Que "Veure les N restants" de la llista d'avisos segueixi obert
+   despres de pintar: el panell es repinta mes sovint del que sembla. */
 let ulladaSenceraPanell = false;
 
 /* Una jugadora pot ser de mes d'un equip: n'hi ha que entrenen amb dos.
@@ -1879,36 +1875,31 @@ function pintaPanellNou() {
         ' title="' + esc(titol) + '">' + txt + '</td></tr>';
   }).join('');
 
-  /* ---- el calaix "Mes" ----
-     Les entrades es munten en una llista perque l'etiqueta plegada les
-     pugui anomenar. Abans deia sempre "planificar, partit…", i justament
-     al director, que es a qui NO se li pinten aquells dos botons, li
-     anunciava dues coses que no pot fer mentre li amagava les dues que
-     si que te. Era l'unic lloc on ell pot anar. */
+  /* ---- el que es pot fer des del panell ----
+     Abans tot aixo vivia dins d'un plegable que es deia "Mes". El dia
+     de partit no tenia cap altra porta: planificar, com a minim, el
+     porta el requadre de dalt, pero els minuts d'un partit nomes
+     s'entraven obrint un calaix que enlloc no deia que hi hagues cap
+     partit a dins. Un calaix amb dues coses no paga el toc que costa. */
   const mesEntrades = [];
   if (esDirector()) {
     mesEntrades.push({ id: 'mes-resum', ic: '&#128202;',
-                       text: 'Resum de sessions', curt: 'resum' });
+                       text: 'Resum de sessions' });
     if (CONFIG.API_INFORMES) {
       mesEntrades.push({ id: 'mes-informes', ic: '&#128196;',
-                         text: 'Generar informes', curt: 'informes' });
+                         text: 'Generar informes' });
     }
   } else {
     // Planificar i el dia de partit son de qui es a la pista.
     mesEntrades.push({ id: 'mes-planificar', ic: '&#128197;',
-                       text: 'Planificar la setmana', curt: 'planificar' });
+                       text: 'Planificar la setmana' });
     mesEntrades.push({ id: 'mes-partit', ic: '&#127936;',
-                       text: 'Dia de partit', curt: 'partit' });
+                       text: 'Dia de partit' });
   }
   if (informesEquip && informesEquip.length) {
     mesEntrades.push({ id: 'mes-inf-equip', ic: '&#128196;',
-                       text: 'Informes de l&rsquo;equip', curt: 'informes' });
+                       text: 'Informes de l&rsquo;equip' });
   }
-
-  const mesEtiqueta = mesEntrades.map((x) => x.curt)
-    .concat(['sortir'])
-    .filter((x, i, l) => l.indexOf(x) === i)
-    .join(', ');
 
   /* ---- la pantalla ---- */
   $('#contingut').innerHTML =
@@ -1979,24 +1970,24 @@ function pintaPanellNou() {
             'no contra la resta de l&rsquo;equip.</div>' +
         '</div>' +
       '</details>' +
+      /* Aquesta linia explica la graella de sobre, no els botons: era
+         dins del calaix nomes perque hi cabia. */
+      '<p class="meta" style="margin:8px 2px 0">Dies comptats aquesta setmana: ' +
+        (diesEsperats.length
+          ? diesEsperats.map((d) => esc(diaCurt(d)) + ' ' + esc(d.slice(8, 10))).join(', ')
+          : 'cap encara') + '.</p>' +
     '</div>' +
 
-    '<details class="plegable" id="mes-plegable"' + (mesObertPanell ? ' open' : '') +
-      ' style="margin-bottom:14px">' +
-      '<summary><span class="eyebrow">M&eacute;s</span>' +
-        '<span class="quantes">' + mesEtiqueta + '</span></summary>' +
-      '<div class="mes-llista">' +
-        mesEntrades.map((x) =>
-          '<button type="button" class="enll" id="' + x.id + '">' +
-            '<span class="ic">' + x.ic + '</span> ' + x.text + '</button>').join('') +
-        '<p class="meta" style="margin:2px 2px 0">Dies comptats aquesta setmana: ' +
-          (diesEsperats.length
-            ? diesEsperats.map((d) => esc(diaCurt(d)) + ' ' + esc(d.slice(8, 10))).join(', ')
-            : 'cap encara') + '.' +
-          '</p>' +
-        '<button type="button" class="enll" id="surt-staff">Sortir del panell</button>' +
-      '</div>' +
-    '</details>' +
+    /* Amb dues entrades van de costat: una sobre l'altra ocupaven mitja
+       pantalla per dir dues coses. Amb una o amb tres, apilades. */
+    '<div class="mes-llista' + (mesEntrades.length === 2 ? ' dos' : '') +
+      '" style="margin-bottom:14px">' +
+      mesEntrades.map((x) =>
+        '<button type="button" class="enll" id="' + x.id + '">' +
+          '<span class="ic">' + x.ic + '</span> ' + x.text + '</button>').join('') +
+      /* L'ultim i sense icona: que es vegi, pero que no cridi. */
+      '<button type="button" class="enll surt" id="surt-staff">Sortir del panell</button>' +
+    '</div>' +
 
     '</div>';
 
@@ -2049,14 +2040,6 @@ function pintaPanellNou() {
   $('#setm-ant').addEventListener('click', () => vesSetmana(-7));
   $('#setm-seg').addEventListener('click', () => vesSetmana(7));
 
-  /* Les fletxes son aqui dins, aixi que si el plegable es tanca a cada
-     canvi de setmana, cal tornar-lo a obrir per cada clic. */
-  if ($('#mes-plegable')) {
-    $('#mes-plegable').addEventListener('toggle', () => {
-      mesObertPanell = $('#mes-plegable').open;
-    });
-  }
-
   if ($('#avui-ara')) {
     $('#avui-ara').addEventListener('click', () => {
       amagaDetall();
@@ -2097,6 +2080,15 @@ const BLOCS_EX = [
     { id: 'esc1', nom: 'Fora pista', pes: 1 },
     { id: 'esc2', nom: 'Joc a pista', pes: 3 },
     { id: 'esc3', nom: 'Tec-tac bàsic', pes: 4 }] },
+  /* El físic compta: elles ja el porten als seus minuts (una sessió de
+     'Físic + pista' són 120 minuts i una de 'Pista' 75) i fins ara
+     l'entrenador no el podia planificar enlloc, així que comparàvem
+     75 minuts seus contra 120 d'elles. Bonus 0: no hi ha físic
+     competitiu. */
+  { id: 'fis', nom: 'Físic', items: [
+    { id: 'fis1', nom: 'Suau o preventiu', pes: 3, min: 45 },
+    { id: 'fis2', nom: 'Força o estàndard', pes: 6, min: 45 },
+    { id: 'fis3', nom: 'Fort', pes: 9, min: 45 }] },
   /* Pes 0 a posta: una explicació no cansa ningú. Els minuts sí que
      compten, i per això baixen la duresa prevista de la sessió, que és
      el que de debò ha passat: una hora amb deu minuts de pissarra al mig
@@ -2154,7 +2146,7 @@ const BLOCS_EX = [
 const EXERCICIS_EX = {};
 BLOCS_EX.forEach((b) => b.items.forEach((it) => {
   EXERCICIS_EX[it.id] = { id: it.id, nom: it.nom, pes: it.pes, bonus: it.bonus || 0,
-                          bloc: b.id, blocNom: b.nom };
+                          min: it.min || 0, bloc: b.id, blocNom: b.nom };
 }));
 
 let setmanaPlan = null;      // el que ha tornat getEntrenaments
@@ -2801,8 +2793,14 @@ function pintaDiaPlaCos() {
     // mateix bloc voldria dir desplegar-lo cada vegada.
     const det = b.closest('details.bloc-ex');
     blocObertPlan = det ? det.getAttribute('data-bloc') : '';
-    d.exercicis.push({ exercici: b.getAttribute('data-afegir'),
-                       minuts: setmanaPlan.minuts_exercici || 10, competitiu: false });
+    /* Hi ha exercicis que no duren el que dura un exercici: el fisic son
+       45 minuts (la diferencia entre 'Pista' i 'Fisic + pista' al Config)
+       i entrar-lo a cops de + des de 10 son trenta-cinc tocs. */
+    const idEx = b.getAttribute('data-afegir');
+    const propi = (EXERCICIS_EX[idEx] || {}).min;
+    d.exercicis.push({ exercici: idEx,
+                       minuts: propi || setmanaPlan.minuts_exercici || 10,
+                       competitiu: false });
     refes();
   }));
   if ($('#repetir')) {
