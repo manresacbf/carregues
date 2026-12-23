@@ -547,9 +547,13 @@
   /* De costat: la icona a sobre i el text a sota, que en mitja amplada
      "Planificar la setmana" en una linia no hi cap. */
   .panell-nou .mes-llista.dos{grid-template-columns:1fr 1fr;}
-  .panell-nou .mes-llista.dos button.enll{
-    flex-direction:column; align-items:flex-start; gap:6px;
-    min-height:76px; line-height:1.25;
+  /* Centrades: de costat, les dues son dues caselles iguals, i amb el
+     text arrambat a l'esquerra la de la dreta -- que te el text mes curt
+     -- semblava mig buida. El :not(.surt) deixa "Sortir" com estava, en
+     fila i a l'esquerra, que es el que el manté discret. */
+  .panell-nou .mes-llista.dos button.enll:not(.surt){
+    flex-direction:column; align-items:center; justify-content:center;
+    text-align:center; gap:6px; min-height:76px; line-height:1.25;
   }
   /* Sortir no fa parella amb ningu: a sota i a tota l'amplada. */
   .panell-nou .mes-llista.dos button.enll.surt{
